@@ -217,6 +217,9 @@ function calculateAll() {
         newUsers,
         churnedUsers
     });
+    
+    // Hedef izlemeyi güncelle
+    updateGoalTracking();
 }
 
 function updateCharts(data) {
@@ -510,6 +513,11 @@ function formatCurrency(amount) {
 }
 
 function resetAll() {
+    // Ay seçimi - Bu ayı varsayılan olarak seç
+    const today = new Date();
+    const currentMonth = today.toISOString().substring(0, 7); // "2026-03" formatında
+    document.getElementById('recordMonth').value = currentMonth;
+    
     // Döviz kuru
     document.getElementById('usdRate').value = 34.50;
     
@@ -1127,6 +1135,11 @@ document.getElementById('qwenApiKey').addEventListener('input', function() {
 
 // Sayfa yüklendiğinde kaydedilmiş API key'leri yükle ve field'ları ayarla
 window.addEventListener('load', function() {
+    // Bu ayı varsayılan olarak seç
+    const today = new Date();
+    const currentMonth = today.toISOString().substring(0, 7);
+    document.getElementById('recordMonth').value = currentMonth;
+    
     const savedGeminiKey = localStorage.getItem('geminiApiKey');
     if (savedGeminiKey) {
         document.getElementById('geminiApiKey').value = savedGeminiKey;
@@ -1139,4 +1152,643 @@ window.addEventListener('load', function() {
     
     // İlk yüklemede doğru field'ları göster
     toggleApiFields();
+    
+    // Geçmiş performans ve hedefleri yükle
+    updateSavedRecordsCount();
+    calculateHistoricalPerformance();
+    loadGoals();
+    updateGoalTracking();
 });
+
+// ==================== AYLIK KAYIT YÖNETİMİ ====================
+
+function saveMonthlyRecord() {
+    const monthInput = document.getElementById('recordMonth');
+    const month = monthInput.value;
+    
+    if (!month) {
+        alert('Lütfen bir ay seçin!');
+        return;
+    }
+    
+    // Mevcut tüm verileri al
+    const record = {
+        month: month,
+        timestamp: Date.now(),
+        usdRate: parseFloat(document.getElementById('usdRate').value) || 34.50,
+        
+        // Paket verileri
+        package1: {
+            users: parseInt(document.getElementById('package1Users').value) || 0,
+            price: parseFloat(document.getElementById('package1Price').value) || 0
+        },
+        package2: {
+            users: parseInt(document.getElementById('package2Users').value) || 0,
+            price: parseFloat(document.getElementById('package2Price').value) || 0
+        },
+        package3: {
+            users: parseInt(document.getElementById('package3Users').value) || 0,
+            price: parseFloat(document.getElementById('package3Price').value) || 0
+        },
+        onPremise: {
+            users: parseInt(document.getElementById('onPremiseUsers').value) || 0,
+            price: parseFloat(document.getElementById('onPremisePrice').value) || 0
+        },
+        
+        // Müşteri metrikleri
+        newCustomers: parseInt(document.getElementById('newCustomers').value) || 0,
+        churnedCustomers: parseInt(document.getElementById('churnedCustomers').value) || 0,
+        
+        // Giderler
+        expenses: {
+            salaries: parseFloat(document.getElementById('salaries').value) || 0,
+            serverCosts: parseFloat(document.getElementById('serverCosts').value) || 0,
+            marketing: parseFloat(document.getElementById('marketing').value) || 0,
+            salesCost: parseFloat(document.getElementById('salesCost').value) || 0,
+            software: parseFloat(document.getElementById('software').value) || 0,
+            office: parseFloat(document.getElementById('office').value) || 0,
+            support: parseFloat(document.getElementById('support').value) || 0,
+            otherExpenses: parseFloat(document.getElementById('otherExpenses').value) || 0
+        },
+        
+        // Gider detayları
+        expenseDetails: JSON.parse(JSON.stringify(expenseDetails)),
+        
+        // Hesaplanmış metrikler (calculateAll'dan)
+        metrics: collectCalculatedMetrics()
+    };
+    
+    // LocalStorage'a kaydet
+    let records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    records[month] = record;
+    localStorage.setItem('monthlyRecords', JSON.stringify(records));
+    
+    alert(`✅ ${formatMonthName(month)} ayı başarıyla kaydedildi!`);
+    updateSavedRecordsCount();
+    calculateHistoricalPerformance();
+    updateGoalTracking();
+}
+
+function collectCalculatedMetrics() {
+    // calculateAll fonksiyonundan hesaplanan metrikleri topla
+    const package1Revenue = (parseInt(document.getElementById('package1Users').value) || 0) * 
+                           (parseFloat(document.getElementById('package1Price').value) || 0);
+    const package2Revenue = (parseInt(document.getElementById('package2Users').value) || 0) * 
+                           (parseFloat(document.getElementById('package2Price').value) || 0);
+    const package3Revenue = (parseInt(document.getElementById('package3Users').value) || 0) * 
+                           (parseFloat(document.getElementById('package3Price').value) || 0);
+    const onPremiseRevenue = (parseInt(document.getElementById('onPremiseUsers').value) || 0) * 
+                            (parseFloat(document.getElementById('onPremisePrice').value) || 0);
+    
+    const totalCustomers = (parseInt(document.getElementById('package1Users').value) || 0) +
+                          (parseInt(document.getElementById('package2Users').value) || 0) +
+                          (parseInt(document.getElementById('package3Users').value) || 0) +
+                          (parseInt(document.getElementById('onPremiseUsers').value) || 0);
+    
+    const mrr = package1Revenue + package2Revenue + package3Revenue + onPremiseRevenue;
+    
+    const totalExpenses = (parseFloat(document.getElementById('salaries').value) || 0) +
+                         (parseFloat(document.getElementById('serverCosts').value) || 0) +
+                         (parseFloat(document.getElementById('marketing').value) || 0) +
+                         (parseFloat(document.getElementById('salesCost').value) || 0) +
+                         (parseFloat(document.getElementById('officeRent').value) || 0) +
+                         (parseFloat(document.getElementById('legalAccounting').value) || 0) +
+                         (parseFloat(document.getElementById('software').value) || 0) +
+                         (parseFloat(document.getElementById('otherExpenses').value) || 0);
+    
+    const profit = mrr - totalExpenses;
+    
+    return {
+        mrr: mrr,
+        arr: mrr * 12,
+        totalCustomers: totalCustomers,
+        totalExpenses: totalExpenses,
+        profit: profit,
+        profitMargin: mrr > 0 ? (profit / mrr) * 100 : 0
+    };
+}
+
+function loadMonthlyRecord() {
+    const monthInput = document.getElementById('recordMonth');
+    const month = monthInput.value;
+    
+    if (!month) {
+        alert('Lütfen yüklemek istediğiniz ayı seçin!');
+        return;
+    }
+    
+    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    const record = records[month];
+    
+    if (!record) {
+        alert('Bu ay için kayıtlı veri bulunamadı!');
+        return;
+    }
+    
+    // Verileri forma yükle
+    document.getElementById('usdRate').value = record.usdRate;
+    
+    document.getElementById('package1Users').value = record.package1.users;
+    document.getElementById('package1Price').value = record.package1.price;
+    document.getElementById('package2Users').value = record.package2.users;
+    document.getElementById('package2Price').value = record.package2.price;
+    document.getElementById('package3Users').value = record.package3.users;
+    document.getElementById('package3Price').value = record.package3.price;
+    document.getElementById('onPremiseUsers').value = record.onPremise.users;
+    document.getElementById('onPremisePrice').value = record.onPremise.price;
+    
+    document.getElementById('newCustomers').value = record.newCustomers;
+    document.getElementById('churnedCustomers').value = record.churnedCustomers;
+    
+    document.getElementById('salaries').value = record.expenses.salaries;
+    document.getElementById('serverCosts').value = record.expenses.serverCosts;
+    document.getElementById('marketing').value = record.expenses.marketing;
+    document.getElementById('salesCost').value = record.expenses.salesCost;
+    document.getElementById('software').value = record.expenses.software;
+    document.getElementById('office').value = record.expenses.office;
+    document.getElementById('support').value = record.expenses.support;
+    document.getElementById('otherExpenses').value = record.expenses.otherExpenses;
+    
+    // Gider detaylarını yükle
+    if (record.expenseDetails) {
+        expenseDetails = JSON.parse(JSON.stringify(record.expenseDetails));
+    }
+    
+    // Hesaplamaları güncelle
+    calculateAll();
+    
+    alert(`✅ ${formatMonthName(month)} ayının verileri yüklendi!`);
+}
+
+function updateSavedRecordsCount() {
+    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    const count = Object.keys(records).length;
+    document.getElementById('savedRecordsCount').textContent = `Kayıtlı ay sayısı: ${count}`;
+}
+
+function viewAllRecords() {
+    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    const tbody = document.getElementById('recordsTableBody');
+    tbody.innerHTML = '';
+    
+    if (Object.keys(records).length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #78909C;">Henüz kayıtlı ay bulunmuyor.</td></tr>';
+    } else {
+        // Ayları tarih sırasına göre sırala (en yeni en üstte)
+        const sortedMonths = Object.keys(records).sort((a, b) => new Date(b) - new Date(a));
+        
+        sortedMonths.forEach(month => {
+            const record = records[month];
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${formatMonthName(month)}</td>
+                <td>₺${record.metrics.mrr.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
+                <td>${record.metrics.totalCustomers}</td>
+                <td>₺${record.metrics.totalExpenses.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
+                <td style="color: ${record.metrics.profit >= 0 ? '#2E7D32' : '#C62828'}; font-weight: 600;">
+                    ₺${record.metrics.profit.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}
+                </td>
+                <td>
+                    <button class="load-btn" onclick="loadRecordFromModal('${month}')">Yükle</button>
+                    <button class="delete-btn" onclick="deleteRecord('${month}')">Sil</button>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+    
+    document.getElementById('recordsModal').classList.add('active');
+}
+
+function closeRecordsModal() {
+    document.getElementById('recordsModal').classList.remove('active');
+}
+
+function loadRecordFromModal(month) {
+    document.getElementById('recordMonth').value = month;
+    closeRecordsModal();
+    loadMonthlyRecord();
+}
+
+function deleteRecord(month) {
+    if (!confirm(`${formatMonthName(month)} ayının kaydını silmek istediğinizden emin misiniz?`)) {
+        return;
+    }
+    
+    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    delete records[month];
+    localStorage.setItem('monthlyRecords', JSON.stringify(records));
+    
+    updateSavedRecordsCount();
+    calculateHistoricalPerformance();
+    viewAllRecords(); // Tabloyu güncelle
+}
+
+function formatMonthName(monthStr) {
+    // "2025-06" formatını "Haziran 2025" formatına çevir
+    const [year, month] = monthStr.split('-');
+    const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 
+                    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    return `${months[parseInt(month) - 1]} ${year}`;
+}
+
+// ==================== GEÇMİŞ PERFORMANS ANALİZİ ====================
+
+function calculateHistoricalPerformance() {
+    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    const recordsArray = Object.values(records);
+    
+    if (recordsArray.length === 0) {
+        // Kayıt yoksa sıfır göster
+        document.getElementById('totalRevenue').textContent = '₺0';
+        document.getElementById('totalRevenueUSD').textContent = '$0';
+        document.getElementById('revenuePeriod').textContent = '';
+        document.getElementById('totalExpense').textContent = '₺0';
+        document.getElementById('totalExpenseUSD').textContent = '$0';
+        document.getElementById('expensePeriod').textContent = '';
+        document.getElementById('totalProfit').textContent = '₺0';
+        document.getElementById('totalProfitUSD').textContent = '$0';
+        document.getElementById('profitPeriod').textContent = '';
+        document.getElementById('avgMRR').textContent = '₺0';
+        document.getElementById('avgMRRUSD').textContent = '$0';
+        document.getElementById('mrrGrowth').textContent = '';
+        document.getElementById('avgCustomers').textContent = '0';
+        document.getElementById('customerGrowth').textContent = '';
+        document.getElementById('avgGrowthRate').textContent = '0%';
+        return;
+    }
+    
+    // Toplam hesaplamaları
+    let totalRevenue = 0;
+    let totalExpense = 0;
+    let totalProfit = 0;
+    let totalCustomers = 0;
+    let avgUsdRate = 0;
+    
+    recordsArray.forEach(record => {
+        totalRevenue += record.metrics.mrr;
+        totalExpense += record.metrics.totalExpenses;
+        totalProfit += record.metrics.profit;
+        totalCustomers += record.metrics.totalCustomers;
+        avgUsdRate += record.usdRate;
+    });
+    
+    avgUsdRate = avgUsdRate / recordsArray.length;
+    const avgMRR = totalRevenue / recordsArray.length;
+    const avgCustomersPerMonth = totalCustomers / recordsArray.length;
+    
+    // UI güncelleme
+    document.getElementById('totalRevenue').textContent = `₺${totalRevenue.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('totalRevenueUSD').textContent = `$${(totalRevenue / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('revenuePeriod').textContent = `${recordsArray.length} ay toplamı`;
+    
+    document.getElementById('totalExpense').textContent = `₺${totalExpense.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('totalExpenseUSD').textContent = `$${(totalExpense / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('expensePeriod').textContent = `${recordsArray.length} ay toplamı`;
+    
+    document.getElementById('totalProfit').textContent = `₺${totalProfit.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('totalProfitUSD').textContent = `$${(totalProfit / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('profitPeriod').textContent = `${recordsArray.length} ay toplamı`;
+    
+    document.getElementById('avgMRR').textContent = `₺${avgMRR.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    document.getElementById('avgMRRUSD').textContent = `$${(avgMRR / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
+    
+    document.getElementById('avgCustomers').textContent = Math.round(avgCustomersPerMonth);
+    
+    // Büyüme oranı hesaplama (MoM - Month over Month)
+    if (recordsArray.length >= 2) {
+        const sortedRecords = recordsArray.sort((a, b) => new Date(a.month) - new Date(b.month));
+        
+        // MRR büyümesi
+        const firstMRR = sortedRecords[0].metrics.mrr;
+        const lastMRR = sortedRecords[sortedRecords.length - 1].metrics.mrr;
+        const mrrGrowth = firstMRR > 0 ? ((lastMRR - firstMRR) / firstMRR) * 100 : 0;
+        
+        const mrrGrowthEl = document.getElementById('mrrGrowth');
+        mrrGrowthEl.textContent = `${mrrGrowth >= 0 ? '↗' : '↘'} %${Math.abs(mrrGrowth).toFixed(1)} büyüme`;
+        mrrGrowthEl.className = `perf-growth ${mrrGrowth >= 0 ? 'positive' : 'negative'}`;
+        
+        // Müşteri büyümesi
+        const firstCustomers = sortedRecords[0].metrics.totalCustomers;
+        const lastCustomers = sortedRecords[sortedRecords.length - 1].metrics.totalCustomers;
+        const customerGrowth = firstCustomers > 0 ? ((lastCustomers - firstCustomers) / firstCustomers) * 100 : 0;
+        
+        const customerGrowthEl = document.getElementById('customerGrowth');
+        customerGrowthEl.textContent = `${customerGrowth >= 0 ? '↗' : '↘'} %${Math.abs(customerGrowth).toFixed(1)} büyüme`;
+        customerGrowthEl.className = `perf-growth ${customerGrowth >= 0 ? 'positive' : 'negative'}`;
+        
+        // Ortalama aylık büyüme oranı
+        const avgGrowthRate = mrrGrowth / (recordsArray.length - 1);
+        document.getElementById('avgGrowthRate').textContent = `${avgGrowthRate >= 0 ? '+' : ''}${avgGrowthRate.toFixed(1)}%`;
+    } else {
+        document.getElementById('mrrGrowth').textContent = '';
+        document.getElementById('customerGrowth').textContent = '';
+        document.getElementById('avgGrowthRate').textContent = 'Yetersiz veri';
+    }
+    
+    // Trend grafiklerini güncelle
+    updateTrendCharts(recordsArray);
+}
+
+// ==================== HEDEF YÖNETİMİ ====================
+
+function saveGoals() {
+    const goals = {
+        mrr: parseFloat(document.getElementById('goalMRR').value) || 0,
+        customers: parseInt(document.getElementById('goalCustomers').value) || 0,
+        profit: parseFloat(document.getElementById('goalProfit').value) || 0,
+        date: document.getElementById('goalDate').value || ''
+    };
+    
+    if (goals.mrr === 0 && goals.customers === 0 && goals.profit === 0) {
+        alert('Lütfen en az bir hedef belirleyin!');
+        return;
+    }
+    
+    localStorage.setItem('businessGoals', JSON.stringify(goals));
+    alert('✅ Hedefler kaydedildi!');
+    updateGoalTracking();
+}
+
+function loadGoals() {
+    const goals = JSON.parse(localStorage.getItem('businessGoals'));
+    if (goals) {
+        document.getElementById('goalMRR').value = goals.mrr;
+        document.getElementById('goalCustomers').value = goals.customers;
+        document.getElementById('goalProfit').value = goals.profit;
+        document.getElementById('goalDate').value = goals.date;
+    }
+}
+
+function updateGoalTracking() {
+    const goals = JSON.parse(localStorage.getItem('businessGoals'));
+    if (!goals || (goals.mrr === 0 && goals.customers === 0 && goals.profit === 0)) {
+        document.getElementById('goalTracking').style.display = 'none';
+        return;
+    }
+    
+    document.getElementById('goalTracking').style.display = 'block';
+    
+    // Mevcut değerleri al (en son kaydedilen aydan veya mevcut formdan)
+    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
+    const recordsArray = Object.values(records);
+    
+    let currentMRR, currentCustomers, currentProfit;
+    
+    if (recordsArray.length > 0) {
+        // En son ayın verilerini kullan
+        const sortedRecords = recordsArray.sort((a, b) => new Date(b.month) - new Date(a.month));
+        const latestRecord = sortedRecords[0];
+        currentMRR = latestRecord.metrics.mrr;
+        currentCustomers = latestRecord.metrics.totalCustomers;
+        currentProfit = latestRecord.metrics.profit;
+    } else {
+        // Kayıt yoksa mevcut form verilerini kullan
+        const metrics = collectCalculatedMetrics();
+        currentMRR = metrics.mrr;
+        currentCustomers = metrics.totalCustomers;
+        currentProfit = metrics.profit;
+    }
+    
+    // MRR Hedefi
+    if (goals.mrr > 0) {
+        updateGoalProgress('mrr', currentMRR, goals.mrr, '₺', recordsArray, goals.date);
+    }
+    
+    // Müşteri Hedefi
+    if (goals.customers > 0) {
+        updateGoalProgress('customers', currentCustomers, goals.customers, '', recordsArray, goals.date);
+    }
+    
+    // Kar Hedefi
+    if (goals.profit > 0) {
+        updateGoalProgress('profit', currentProfit, goals.profit, '₺', recordsArray, goals.date);
+    }
+}
+
+function updateGoalProgress(type, current, target, currency, records, targetDate) {
+    const percentage = Math.min((current / target) * 100, 100);
+    
+    // Display güncelleme
+    document.getElementById(`current${type.charAt(0).toUpperCase() + type.slice(1)}Display`).textContent = 
+        `${currency}${currency ? current.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0}) : current}`;
+    document.getElementById(`target${type.charAt(0).toUpperCase() + type.slice(1)}Display`).textContent = 
+        `${currency}${currency ? target.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0}) : target}`;
+    
+    // Progress bar
+    const progressBar = document.getElementById(`${type}Progress`);
+    progressBar.style.width = `${percentage}%`;
+    
+    // Yüzde
+    document.getElementById(`${type}Percentage`).textContent = `${percentage.toFixed(1)}%`;
+    
+    // Projeksiyon hesaplama
+    if (records.length >= 2 && targetDate) {
+        const projection = calculateProjection(records, type, current, target, targetDate);
+        document.getElementById(`${type}Projection`).textContent = projection;
+    } else {
+        document.getElementById(`${type}Projection`).textContent = '';
+    }
+}
+
+function calculateProjection(records, metricType, current, target, targetDate) {
+    // Son 3 ayın büyüme oranını hesapla
+    const sortedRecords = records.sort((a, b) => new Date(a.month) - new Date(b.month));
+    
+    if (sortedRecords.length < 2) {
+        return 'Projeksiyon için yetersiz veri';
+    }
+    
+    // Ortalama aylık büyüme
+    let totalGrowth = 0;
+    let growthCount = 0;
+    
+    for (let i = 1; i < sortedRecords.length; i++) {
+        const prev = sortedRecords[i - 1].metrics[metricType === 'customers' ? 'totalCustomers' : metricType];
+        const curr = sortedRecords[i].metrics[metricType === 'customers' ? 'totalCustomers' : metricType];
+        
+        if (prev > 0) {
+            const growth = ((curr - prev) / prev) * 100;
+            totalGrowth += growth;
+            growthCount++;
+        }
+    }
+    
+    const avgMonthlyGrowth = growthCount > 0 ? totalGrowth / growthCount : 0;
+    
+    // Hedefe kaç ay kaldı
+    const today = new Date();
+    const goalDate = new Date(targetDate);
+    const monthsRemaining = Math.max(0, (goalDate.getFullYear() - today.getFullYear()) * 12 + (goalDate.getMonth() - today.getMonth()));
+    
+    if (monthsRemaining === 0) {
+        return 'Hedef tarihi geçti';
+    }
+    
+    // Bu büyüme oranıyla hedefe ulaşır mıyız?
+    let projected = current;
+    for (let i = 0; i < monthsRemaining; i++) {
+        projected = projected * (1 + avgMonthlyGrowth / 100);
+    }
+    
+    if (projected >= target) {
+        return `✅ ${monthsRemaining} ayda hedefe ulaşabilirsiniz`;
+    } else {
+        const neededGrowth = Math.pow(target / current, 1 / monthsRemaining) - 1;
+        return `⚠️ Aylık %${(neededGrowth * 100).toFixed(1)} büyüme gerekiyor`;
+    }
+}
+
+// ==================== TREND GRAFİKLERİ ====================
+
+let revenueTrendChart, customerTrendChart, profitTrendChart;
+
+function updateTrendCharts(recordsArray) {
+    if (recordsArray.length === 0) {
+        return;
+    }
+    
+    // Tarihe göre sırala
+    const sorted = recordsArray.sort((a, b) => new Date(a.month) - new Date(b.month));
+    
+    const labels = sorted.map(r => formatMonthName(r.month));
+    const revenueData = sorted.map(r => r.metrics.mrr);
+    const customerData = sorted.map(r => r.metrics.totalCustomers);
+    const expenseData = sorted.map(r => r.metrics.totalExpenses);
+    const profitData = sorted.map(r => r.metrics.profit);
+    
+    // Gelir Trendi
+    const revenueCtx = document.getElementById('revenueTrendChart');
+    if (revenueCtx) {
+        if (revenueTrendChart) revenueTrendChart.destroy();
+        revenueTrendChart = new Chart(revenueCtx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'MRR',
+                    data: revenueData,
+                    borderColor: '#26A69A',
+                    backgroundColor: 'rgba(38, 166, 154, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => `₺${context.parsed.y.toLocaleString('tr-TR')}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: (value) => `₺${value.toLocaleString('tr-TR')}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+    
+    // Müşteri Trendi
+    const customerCtx = document.getElementById('customerTrendChart');
+    if (customerCtx) {
+        if (customerTrendChart) customerTrendChart.destroy();
+        customerTrendChart = new Chart(customerCtx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Müşteri Sayısı',
+                    data: customerData,
+                    borderColor: '#7C4DFF',
+                    backgroundColor: 'rgba(124, 77, 255, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            stepSize: 1
+                        }
+                    }
+                }
+            }
+        });
+    }
+    
+    // Gelir vs Gider vs Kar Trendi
+    const profitCtx = document.getElementById('profitTrendChart');
+    if (profitCtx) {
+        if (profitTrendChart) profitTrendChart.destroy();
+        profitTrendChart = new Chart(profitCtx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Gelir',
+                        data: revenueData,
+                        borderColor: '#26A69A',
+                        backgroundColor: 'rgba(38, 166, 154, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    },
+                    {
+                        label: 'Gider',
+                        data: expenseData,
+                        borderColor: '#EF5350',
+                        backgroundColor: 'rgba(239, 83, 80, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    },
+                    {
+                        label: 'Kar',
+                        data: profitData,
+                        borderColor: '#FFC107',
+                        backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: {
+                        display: true,
+                        position: 'top'
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => `${context.dataset.label}: ₺${context.parsed.y.toLocaleString('tr-TR')}`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        ticks: {
+                            callback: (value) => `₺${value.toLocaleString('tr-TR')}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+}

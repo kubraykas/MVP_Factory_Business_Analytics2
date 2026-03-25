@@ -13,6 +13,22 @@
             <img src="1.png" alt="Logo" class="logo">
             <h1>MVP Factory Business Analytics</h1>
         </div>
+
+        <!-- AYLIK KAYIT YÖNETİMİ -->
+        <div class="monthly-management">
+            <div class="management-header">
+                <h2>📅 Aylık Kayıt Yönetimi</h2>
+                <div class="management-controls">
+                    <input type="month" id="recordMonth" class="month-input">
+                    <button onclick="saveMonthlyRecord()" class="save-record-btn">💾 Bu Ayı Kaydet</button>
+                    <button onclick="loadMonthlyRecord()" class="load-record-btn">📂 Kayıt Yükle</button>
+                </div>
+            </div>
+            <div class="saved-records-info">
+                <span id="savedRecordsCount">Kayıtlı ay sayısı: 0</span>
+                <button onclick="viewAllRecords()" class="view-all-btn">Tüm Kayıtları Gör</button>
+            </div>
+        </div>
         
         <div class="calculator">
             <div class="input-sections-wrapper">
@@ -457,6 +473,170 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="save-expense-btn" onclick="saveExpenseDetail()">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GEÇMİŞ PERFORMANS & HEDEFLER -->
+    <div class="analytics-dashboard">
+        <!-- Geçmiş Performans Özeti -->
+        <div class="dashboard-section">
+            <h2>📊 Geçmiş Performans Özeti</h2>
+            <div class="performance-cards">
+                <div class="perf-card">
+                    <h3>Toplam Gelir</h3>
+                    <div class="perf-value" id="totalRevenue">₺0</div>
+                    <div class="perf-subvalue" id="totalRevenueUSD">$0</div>
+                    <div class="perf-period" id="revenuePeriod"></div>
+                </div>
+                <div class="perf-card">
+                    <h3>Toplam Gider</h3>
+                    <div class="perf-value" id="totalExpense">₺0</div>
+                    <div class="perf-subvalue" id="totalExpenseUSD">$0</div>
+                    <div class="perf-period" id="expensePeriod"></div>
+                </div>
+                <div class="perf-card">
+                    <h3>Toplam Kar</h3>
+                    <div class="perf-value" id="totalProfit">₺0</div>
+                    <div class="perf-subvalue" id="totalProfitUSD">$0</div>
+                    <div class="perf-period" id="profitPeriod"></div>
+                </div>
+                <div class="perf-card">
+                    <h3>Ortalama MRR</h3>
+                    <div class="perf-value" id="avgMRR">₺0</div>
+                    <div class="perf-subvalue" id="avgMRRUSD">$0</div>
+                    <div class="perf-growth" id="mrrGrowth"></div>
+                </div>
+                <div class="perf-card">
+                    <h3>Ortalama Müşteri</h3>
+                    <div class="perf-value" id="avgCustomers">0</div>
+                    <div class="perf-growth" id="customerGrowth"></div>
+                </div>
+                <div class="perf-card">
+                    <h3>Büyüme Oranı (MoM)</h3>
+                    <div class="perf-value" id="avgGrowthRate">0%</div>
+                    <div class="perf-subvalue">Aylık ortalama</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hedef Belirleme -->
+        <div class="dashboard-section goals-section">
+            <h2>🎯 Hedefler</h2>
+            <div class="goals-controls">
+                <div class="goal-input-group">
+                    <label for="goalMRR">MRR Hedefi (₺):</label>
+                    <input type="number" id="goalMRR" min="0" placeholder="Örn: 50000">
+                </div>
+                <div class="goal-input-group">
+                    <label for="goalCustomers">Müşteri Sayısı Hedefi:</label>
+                    <input type="number" id="goalCustomers" min="0" placeholder="Örn: 100">
+                </div>
+                <div class="goal-input-group">
+                    <label for="goalProfit">Aylık Kar Hedefi (₺):</label>
+                    <input type="number" id="goalProfit" min="0" placeholder="Örn: 30000">
+                </div>
+                <div class="goal-input-group">
+                    <label for="goalDate">Hedef Tarihi:</label>
+                    <input type="month" id="goalDate">
+                </div>
+                <button onclick="saveGoals()" class="save-goals-btn">Hedefleri Kaydet</button>
+            </div>
+
+            <!-- Hedef İzleme -->
+            <div class="goal-tracking" id="goalTracking">
+                <h3>📈 Hedef İzleme</h3>
+                <div class="goal-progress-container">
+                    <div class="goal-progress-item">
+                        <div class="goal-info">
+                            <span class="goal-name">MRR Hedefi</span>
+                            <span class="goal-values"><span id="currentMRRDisplay">₺0</span> / <span id="targetMRRDisplay">₺0</span></span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="mrrProgress"></div>
+                        </div>
+                        <div class="goal-status">
+                            <span id="mrrPercentage">0%</span>
+                            <span id="mrrProjection"></span>
+                        </div>
+                    </div>
+
+                    <div class="goal-progress-item">
+                        <div class="goal-info">
+                            <span class="goal-name">Müşteri Hedefi</span>
+                            <span class="goal-values"><span id="currentCustomersDisplay">0</span> / <span id="targetCustomersDisplay">0</span></span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="customersProgress"></div>
+                        </div>
+                        <div class="goal-status">
+                            <span id="customersPercentage">0%</span>
+                            <span id="customersProjection"></span>
+                        </div>
+                    </div>
+
+                    <div class="goal-progress-item">
+                        <div class="goal-info">
+                            <span class="goal-name">Kar Hedefi</span>
+                            <span class="goal-values"><span id="currentProfitDisplay">₺0</span> / <span id="targetProfitDisplay">₺0</span></span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="profitProgress"></div>
+                        </div>
+                        <div class="goal-status">
+                            <span id="profitPercentage">0%</span>
+                            <span id="profitProjection"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trend Grafikleri -->
+        <div class="dashboard-section">
+            <h2>📈 Trend Analizi</h2>
+            <div class="trend-charts">
+                <div class="chart-container-half">
+                    <h3>Aylık Gelir Trendi</h3>
+                    <canvas id="revenueTrendChart"></canvas>
+                </div>
+                <div class="chart-container-half">
+                    <h3>Müşteri Sayısı Trendi</h3>
+                    <canvas id="customerTrendChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-container-full">
+                <h3>Gelir vs Gider vs Kar Trendi</h3>
+                <canvas id="profitTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kayıtlı Aylar Modal -->
+    <div class="modal-overlay" id="recordsModal">
+        <div class="modal-content records-modal">
+            <div class="modal-header">
+                <h2>📋 Kayıtlı Aylar</h2>
+                <button class="modal-close" onclick="closeRecordsModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="records-table-container">
+                    <table class="records-table" id="recordsTable">
+                        <thead>
+                            <tr>
+                                <th>Ay</th>
+                                <th>MRR</th>
+                                <th>Müşteri</th>
+                                <th>Gider</th>
+                                <th>Kar</th>
+                                <th>İşlemler</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recordsTableBody">
+                            <!-- Dinamik olarak eklenecek -->
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
