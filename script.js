@@ -1,1794 +1,1238 @@
-// Tüm input alanlarını seç
-const inputs = document.querySelectorAll('input[type="number"]');
+// ==================== GLOBAL STATE ====================
+let currentPanel = 1;
+let selectedMonth = null;
+let monthlyRecords = {};
+let goals = {};
+let charts = {};
 
-// Grafik referansları
-let revenueExpenseChart = null;
-let packageDistributionChart = null;
-let projectionChart = null;
-
-// Her input değiştiğinde otomatik hesapla
-inputs.forEach(input => {
-    input.addEventListener('input', calculateAll);
-});
-
-// Hesapla butonuna tıklandığında
-document.getElementById('calculateBtn').addEventListener('click', calculateAll);
-
-// Sıfırla butonuna tıklandığında
-document.getElementById('resetBtn').addEventListener('click', resetAll);
-
-// Metrikler bilgi butonu
-document.getElementById('metricsInfoBtn').addEventListener('click', function() {
-    document.getElementById('metricsModal').classList.add('active');
-});
-
-// Modal kapatma butonu
-document.getElementById('closeModal').addEventListener('click', function() {
-    document.getElementById('metricsModal').classList.remove('active');
-});
-
-// Modal dışına tıklayınca kapat
-document.getElementById('metricsModal').addEventListener('click', function(e) {
-    if (e.target === this) {
-        this.classList.remove('active');
-    }
-});
-
-// ESC tuşu ile modal kapat
-document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-        document.getElementById('metricsModal').classList.remove('active');
-    }
-});
-
-// Sayfa yüklendiğinde ilk hesaplama
-window.addEventListener('load', calculateAll);
-
-function calculateAll() {
-    // Döviz kuru
-    const usdRate = parseFloat(document.getElementById('usdRate').value) || 34.50;
+// ==================== INITIALIZATION ====================
+document.addEventListener('DOMContentLoaded', () => {
+    loadAllData();
+    updateProgressTracker();
     
-    // Paket bazlı gelir hesaplamaları
-    const package1Users = parseFloat(document.getElementById('package1Users').value) || 0;
-    const package1Price = parseFloat(document.getElementById('package1Price').value) || 0;
-    const package2Users = parseFloat(document.getElementById('package2Users').value) || 0;
-    const package2Price = parseFloat(document.getElementById('package2Price').value) || 0;
-    const package3Users = parseFloat(document.getElementById('package3Users').value) || 0;
-    const package3Price = parseFloat(document.getElementById('package3Price').value) || 0;
-    const onPremiseUsers = parseFloat(document.getElementById('onPremiseUsers').value) || 0;
-    const onPremisePrice = parseFloat(document.getElementById('onPremisePrice').value) || 0;
+    // Progress tracker click events
+    const steps = document.querySelectorAll('.progress-step');
+    steps.forEach((step, index) => {
+        step.addEventListener('click', () => {
+            goToPanel(index + 1);
+        });
+    });
     
-    const newUsers = parseFloat(document.getElementById('newUsers').value) || 0;
-    const churnedUsers = parseFloat(document.getElementById('churnedUsers').value) || 0;
-    const setupFees = parseFloat(document.getElementById('setupFees').value) || 0;
-    const additionalRevenue = parseFloat(document.getElementById('additionalRevenue').value) || 0;
+    // Scroll spy - update progress tracker based on visible panel
+    let ticking = false;
+    window.addEventListener('scroll', () => {
+        if (!ticking) {
+            window.requestAnimationFrame(() => {
+                updateActivePanel();
+                ticking = false;
+            });
+            ticking = true;
+        }
+    });
+});
 
-    // MRR (Monthly Recurring Revenue) - Her paketten gelen gelir
-    const mrr = (package1Users * package1Price) + (package2Users * package2Price) + (package3Users * package3Price) + (onPremiseUsers * onPremisePrice);
+function updateActivePanel() {
+    const panels = document.querySelectorAll('.workflow-panel');
+    const scrollPosition = window.scrollY + 200; // offset for header
+    
+    panels.forEach((panel, index) => {
+        const panelTop = panel.offsetTop;
+        const panelBottom = panelTop + panel.offsetHeight;
+        
+        if (scrollPosition >= panelTop && scrollPosition < panelBottom) {
+            if (currentPanel !== index + 1) {
+                currentPanel = index + 1;
+                updateProgressTracker();
+            }
+        }
+    });
+}
+
+// ==================== DATA PERSISTENCE ====================
+function loadAllData() {
+    const savedRecords = localStorage.getItem('monthlyRecords');
+    if (savedRecords) {
+        monthlyRecords = JSON.parse(savedRecords);
+    }
+    
+    const savedGoals = localStorage.getItem('goals');
+    if (savedGoals) {
+        goals = JSON.parse(savedGoals);
+        loadGoalsToForm();
+    }
+    
+    const geminiKey = localStorage.getItem('geminiApiKey');
+    if (geminiKey) {
+        document.getElementById('geminiApiKey').value = geminiKey;
+    }
+    
+    const qwenKey = localStorage.getItem('qwenApiKey');
+    if (qwenKey) {
+        document.getElementById('qwenApiKey').value = qwenKey;
+    }
+}
+
+function saveAllData() {
+    localStorage.setItem('monthlyRecords', JSON.stringify(monthlyRecords));
+    localStorage.setItem('goals', JSON.stringify(goals));
+}
+
+// ==================== PANEL NAVIGATION ====================
+function goToPanel(panelNumber) {
+    if (panelNumber < 1 || panelNumber > 5) return;
+    
+    currentPanel = panelNumber;
+    
+    const panel = document.getElementById(`panel${panelNumber}`);
+    if (panel) {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    
+    updateProgressTracker();
+    
+    // Panel'e geçtiğinde gerekli güncellemeleri yap
+    if (panelNumber === 2) {
+        populateMetricsMonthSelector();
+    } else if (panelNumber === 3) {
+        updateGoalTracking();
+    } else if (panelNumber === 5) {
+        generateInvestorSummary();
+    }
+}
+
+function updateProgressTracker() {
+    const steps = document.querySelectorAll('.progress-step');
+    const lines = document.querySelectorAll('.progress-line');
+    
+    steps.forEach((step, index) => {
+        const stepNumber = index + 1;
+        step.className = 'progress-step';
+        
+        if (stepNumber < currentPanel) {
+            step.classList.add('completed');
+        } else if (stepNumber === currentPanel) {
+            step.classList.add('active');
+        }
+    });
+    
+    lines.forEach((line, index) => {
+        if (index + 1 < currentPanel) {
+            line.classList.add('active');
+        } else {
+            line.classList.remove('active');
+        }
+    });
+}
+
+// ==================== PANEL 1: MONTHLY DATA GENERATION ====================
+function generateMonthlyInputs() {
+    const startMonth = document.getElementById('startMonth').value;
+    const endMonth = document.getElementById('endMonth').value;
+    
+    if (!startMonth || !endMonth) {
+        alert('Lütfen başlangıç ve bitiş aylarını seçin!');
+        return;
+    }
+    
+    if (startMonth > endMonth) {
+        alert('Başlangıç ayı bitiş ayından önce olmalıdır!');
+        return;
+    }
+    
+    const months = getMonthsBetween(startMonth, endMonth);
+    
+    const tabsContainer = document.getElementById('monthTabs');
+    const formsContainer = document.getElementById('monthFormContainer');
+    
+    tabsContainer.innerHTML = '';
+    formsContainer.innerHTML = '';
+    
+    months.forEach((month, index) => {
+        // Ay tabı oluştur
+        const tab = document.createElement('div');
+        tab.className = 'month-tab';
+        tab.textContent = formatMonthDisplay(month);
+        tab.dataset.month = month;
+        
+        // Eğer bu ay için kayıt varsa, işaretle
+        if (monthlyRecords[month]) {
+            tab.classList.add('saved');
+        }
+        
+        if (index === 0) {
+            tab.classList.add('active');
+            selectedMonth = month;
+        }
+        
+        tab.addEventListener('click', () => selectMonth(month));
+        tabsContainer.appendChild(tab);
+        
+        // Ay formu oluştur
+        const form = createMonthForm(month, index === 0);
+        formsContainer.appendChild(form);
+    });
+    
+    document.querySelector('.monthly-data-section').style.display = 'block';
+}
+
+function getMonthsBetween(start, end) {
+    const months = [];
+    let current = new Date(start + '-01');
+    const endDate = new Date(end + '-01');
+    
+    while (current <= endDate) {
+        const year = current.getFullYear();
+        const month = String(current.getMonth() + 1).padStart(2, '0');
+        months.push(`${year}-${month}`);
+        current.setMonth(current.getMonth() + 1);
+    }
+    
+    return months;
+}
+
+function formatMonthDisplay(monthStr) {
+    const [year, month] = monthStr.split('-');
+    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+    return `${months[parseInt(month) - 1]} ${year}`;
+}
+
+function selectMonth(month) {
+    selectedMonth = month;
+    
+    // Tab'ları güncelle
+    document.querySelectorAll('.month-tab').forEach(tab => {
+        tab.classList.remove('active');
+        if (tab.dataset.month === month) {
+            tab.classList.add('active');
+        }
+    });
+    
+    // Formları güncelle
+    document.querySelectorAll('.month-form').forEach(form => {
+        form.classList.remove('active');
+        if (form.dataset.month === month) {
+            form.classList.add('active');
+        }
+    });
+}
+
+function createMonthForm(month, isActive) {
+    const form = document.createElement('div');
+    form.className = `month-form ${isActive ? 'active' : ''}`;
+    form.dataset.month = month;
+    
+    // Eğer bu ay için kayıt varsa, verileri yükle
+    const savedData = monthlyRecords[month] || {};
+    
+    form.innerHTML = `
+        <div class="form-section">
+            <h4>Döviz Kuru</h4>
+            <div class="form-grid">
+                <div class="input-group">
+                    <label>USD/TRY Kuru</label>
+                    <input type="number" id="${month}-usdtry" value="${savedData.usdtry || 34.50}" step="0.01">
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-section">
+            <h4>Gelir Kalemleri</h4>
+            
+            <h5 style="margin: 16px 0 12px 0; color: #546E7A;">Paket 1</h5>
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="input-group">
+                    <label>Müşteri Sayısı</label>
+                    <input type="number" id="${month}-package1Users" value="${savedData.package1Users || 10}" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Fiyat (₺)</label>
+                    <input type="number" id="${month}-package1Price" value="${savedData.package1Price || 7}" min="0" step="0.01">
+                </div>
+            </div>
+            
+            <h5 style="margin: 16px 0 12px 0; color: #546E7A;">Paket 2</h5>
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="input-group">
+                    <label>Müşteri Sayısı</label>
+                    <input type="number" id="${month}-package2Users" value="${savedData.package2Users || 7}" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Fiyat (₺)</label>
+                    <input type="number" id="${month}-package2Price" value="${savedData.package2Price || 12}" min="0" step="0.01">
+                </div>
+            </div>
+            
+            <h5 style="margin: 16px 0 12px 0; color: #546E7A;">Paket 3</h5>
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="input-group">
+                    <label>Müşteri Sayısı</label>
+                    <input type="number" id="${month}-package3Users" value="${savedData.package3Users || 6}" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Fiyat (₺)</label>
+                    <input type="number" id="${month}-package3Price" value="${savedData.package3Price || 25}" min="0" step="0.01">
+                </div>
+            </div>
+            
+            <h5 style="margin: 16px 0 12px 0; color: #546E7A;">On-Premise Satışlar</h5>
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="input-group">
+                    <label>Müşteri Sayısı</label>
+                    <input type="number" id="${month}-onpremiseUsers" value="${savedData.onpremiseUsers || 0}" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Fiyat (₺)</label>
+                    <input type="number" id="${month}-onpremisePrice" value="${savedData.onpremisePrice || 0}" min="0" step="0.01">
+                </div>
+            </div>
+            
+            <h5 style="margin: 16px 0 12px 0; color: #546E7A;">Diğer Gelir Kalemleri</h5>
+            <div class="form-grid">
+                <div class="input-group">
+                    <label>Yeni Müşteri Sayısı (Aylık)</label>
+                    <input type="number" id="${month}-newUsers" value="${savedData.newUsers || 5}" min="0">
+                </div>
+                <div class="input-group">
+                    <label>Ayrılan Müşteri Sayısı (Aylık)</label>
+                    <input type="number" id="${month}-churnedUsers" value="${savedData.churnedUsers || 1}" min="0">
+                </div>
+                <div class="input-group">
+                    <label>İlk Kurulum Ücretleri (₺)</label>
+                    <input type="number" id="${month}-setupFees" value="${savedData.setupFees || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Diğer Gelirler (₺)</label>
+                    <input type="number" id="${month}-additionalRevenue" value="${savedData.additionalRevenue || 0}" min="0" step="0.01">
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-section">
+            <h4>Gider Kalemleri (₺)</h4>
+            <div class="form-grid">
+                <div class="input-group">
+                    <label>Maaşlar ve Personel Giderleri</label>
+                    <input type="number" id="${month}-salaries" value="${savedData.salaries || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Sunucu ve Hosting Maliyetleri</label>
+                    <input type="number" id="${month}-serverCosts" value="${savedData.serverCosts || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Pazarlama ve Reklam</label>
+                    <input type="number" id="${month}-marketing" value="${savedData.marketing || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Satış Giderleri</label>
+                    <input type="number" id="${month}-salesCost" value="${savedData.salesCost || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Yazılım ve Lisans Giderleri</label>
+                    <input type="number" id="${month}-software" value="${savedData.software || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Ofis ve İşletme Giderleri</label>
+                    <input type="number" id="${month}-office" value="${savedData.office || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Müşteri Desteği</label>
+                    <input type="number" id="${month}-support" value="${savedData.support || 0}" min="0" step="0.01">
+                </div>
+                <div class="input-group">
+                    <label>Diğer Giderler</label>
+                    <input type="number" id="${month}-otherExpenses" value="${savedData.otherExpenses || 0}" min="0" step="0.01">
+                </div>
+            </div>
+        </div>
+        
+        <button class="btn-primary" onclick="saveMonthData('${month}')">
+            ${savedData.package1Users ? 'Güncelle' : 'Kaydet'} - ${formatMonthDisplay(month)}
+        </button>
+    `;
+    
+    return form;
+}
+
+function saveMonthData(month) {
+    const data = {
+        // Döviz kuru
+        usdtry: parseFloat(document.getElementById(`${month}-usdtry`).value) || 34.50,
+        
+        // Paketler
+        package1Users: parseInt(document.getElementById(`${month}-package1Users`).value) || 0,
+        package1Price: parseFloat(document.getElementById(`${month}-package1Price`).value) || 0,
+        package2Users: parseInt(document.getElementById(`${month}-package2Users`).value) || 0,
+        package2Price: parseFloat(document.getElementById(`${month}-package2Price`).value) || 0,
+        package3Users: parseInt(document.getElementById(`${month}-package3Users`).value) || 0,
+        package3Price: parseFloat(document.getElementById(`${month}-package3Price`).value) || 0,
+        
+        // On-Premise
+        onpremiseUsers: parseInt(document.getElementById(`${month}-onpremiseUsers`).value) || 0,
+        onpremisePrice: parseFloat(document.getElementById(`${month}-onpremisePrice`).value) || 0,
+        
+        // Müşteri hareketleri
+        newUsers: parseInt(document.getElementById(`${month}-newUsers`).value) || 0,
+        churnedUsers: parseInt(document.getElementById(`${month}-churnedUsers`).value) || 0,
+        
+        // Diğer gelirler
+        setupFees: parseFloat(document.getElementById(`${month}-setupFees`).value) || 0,
+        additionalRevenue: parseFloat(document.getElementById(`${month}-additionalRevenue`).value) || 0,
+        
+        // Giderler
+        salaries: parseFloat(document.getElementById(`${month}-salaries`).value) || 0,
+        serverCosts: parseFloat(document.getElementById(`${month}-serverCosts`).value) || 0,
+        marketing: parseFloat(document.getElementById(`${month}-marketing`).value) || 0,
+        salesCost: parseFloat(document.getElementById(`${month}-salesCost`).value) || 0,
+        software: parseFloat(document.getElementById(`${month}-software`).value) || 0,
+        office: parseFloat(document.getElementById(`${month}-office`).value) || 0,
+        support: parseFloat(document.getElementById(`${month}-support`).value) || 0,
+        otherExpenses: parseFloat(document.getElementById(`${month}-otherExpenses`).value) || 0
+    };
+    
+    // Metrikleri hesapla
+    data.metrics = calculateMetrics(data);
+    
+    monthlyRecords[month] = data;
+    saveAllData();
+    
+    // Tab'ı güncelle
+    const tab = document.querySelector(`.month-tab[data-month="${month}"]`);
+    if (tab && !tab.classList.contains('saved')) {
+        tab.classList.add('saved');
+    }
+    
+    alert(`${formatMonthDisplay(month)} verileri kaydedildi!`);
+}
+
+function saveAllMonthlyData() {
+    const tabs = document.querySelectorAll('.month-tab');
+    let savedCount = 0;
+    
+    tabs.forEach(tab => {
+        const month = tab.dataset.month;
+        if (document.getElementById(`${month}-saasYillik`)) {
+            saveMonthData(month);
+            savedCount++;
+        }
+    });
+    
+    alert(`Toplam ${savedCount} ay verisi kaydedildi!`);
+}
+
+// ==================== METRICS CALCULATION ====================
+function calculateMetrics(data) {
+    // MRR (Monthly Recurring Revenue) - Paketlerden gelen gelir
+    const mrr = (data.package1Users * data.package1Price) + 
+                (data.package2Users * data.package2Price) + 
+                (data.package3Users * data.package3Price) + 
+                (data.onpremiseUsers * data.onpremisePrice);
     
     // Toplam müşteri sayısı
-    const totalCustomers = package1Users + package2Users + package3Users + onPremiseUsers;
+    const totalCustomers = data.package1Users + data.package2Users + data.package3Users + data.onpremiseUsers;
     
-    // Toplam aylık gelir
-    const totalMonthlyRevenue = mrr + setupFees + additionalRevenue;
+    // Toplam aylık gelir (MRR + diğer gelirler)
+    const totalRevenue = mrr + data.setupFees + data.additionalRevenue;
     
-    // Yıllık gelir tahmini (ARR)
+    // ARR (Annual Recurring Revenue)
     const arr = mrr * 12;
-    const totalAnnualRevenue = totalMonthlyRevenue * 12;
-
-    // Gider hesaplamaları
-    const salaries = parseFloat(document.getElementById('salaries').value) || 0;
-    const serverCosts = parseFloat(document.getElementById('serverCosts').value) || 0;
-    const marketing = parseFloat(document.getElementById('marketing').value) || 0;
-    const salesCost = parseFloat(document.getElementById('salesCost').value) || 0;
-    const software = parseFloat(document.getElementById('software').value) || 0;
-    const office = parseFloat(document.getElementById('office').value) || 0;
-    const support = parseFloat(document.getElementById('support').value) || 0;
-    const otherExpenses = parseFloat(document.getElementById('otherExpenses').value) || 0;
-
-    const totalMonthlyExpenses = salaries + serverCosts + marketing + salesCost + software + office + support + otherExpenses;
-    const totalAnnualExpenses = totalMonthlyExpenses * 12;
-
-    // Kar/Zarar hesaplamaları
-    const monthlyProfit = totalMonthlyRevenue - totalMonthlyExpenses;
-    const annualProfit = totalAnnualRevenue - totalAnnualExpenses;
-
+    
+    // Toplam giderler
+    const totalExpenses = data.salaries + data.serverCosts + data.marketing + 
+                          data.salesCost + data.software + data.office + 
+                          data.support + data.otherExpenses;
+    
+    // Net kâr
+    const netProfit = totalRevenue - totalExpenses;
+    
     // Kâr marjı
-    const profitMargin = totalMonthlyRevenue > 0 ? (monthlyProfit / totalMonthlyRevenue * 100) : 0;
-
-    // SaaS Metrikleri
+    const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue) * 100 : 0;
+    
     // ARPU (Average Revenue Per User)
     const arpu = totalCustomers > 0 ? mrr / totalCustomers : 0;
     
     // Churn Rate (Müşteri Kayıp Oranı)
-    const churnRate = totalCustomers > 0 ? (churnedUsers / totalCustomers * 100) : 0;
+    const churnRate = totalCustomers > 0 ? (data.churnedUsers / totalCustomers) * 100 : 0;
     
-    // Retention Rate (Müşteri Elde Tutma Oranı)
+    // Retention Rate
     const retentionRate = 100 - churnRate;
     
-    // CAC (Customer Acquisition Cost - Müşteri Edinme Maliyeti)
-    const cac = newUsers > 0 ? (marketing + salesCost) / newUsers : 0;
+    // CAC (Customer Acquisition Cost)
+    const cac = data.newUsers > 0 ? (data.marketing + data.salesCost) / data.newUsers : 0;
     
-    // LTV (Lifetime Value - Müşteri Yaşam Boyu Değeri)
-    // LTV = ARPU / Churn Rate (aylık bazda) veya ARPU * Ortalama Müşteri Ömrü
+    // LTV (Lifetime Value)
     const avgCustomerLifetimeMonths = churnRate > 0 ? 100 / churnRate : 0;
     const ltv = arpu * avgCustomerLifetimeMonths;
     
-    // LTV/CAC Oranı (3'ten büyük olması iyi kabul edilir)
+    // LTV/CAC Oranı
     const ltvCacRatio = cac > 0 ? ltv / cac : 0;
     
-    // Payback Period (Geri Ödeme Süresi - CAC'ı ne kadar sürede geri kazanırsınız)
+    // Payback Period (ay cinsinden)
     const paybackPeriod = arpu > 0 ? cac / arpu : 0;
-
-    // Başa baş noktası (Break-even point)
-    let breakeven = 0;
-    if (monthlyProfit > 0) {
-        breakeven = 0; // Zaten kârdaysa
-    } else if (monthlyProfit < 0 && newUsers > 0 && totalCustomers > 0) {
-        // Ortalama müşteri geliri
-        const avgCustomerRevenue = totalCustomers > 0 ? mrr / totalCustomers : 0;
-        const monthlyNewRevenue = newUsers * avgCustomerRevenue;
+    
+    // Başa baş noktası (break-even)
+    let breakEvenMonths = 0;
+    if (netProfit >= 0) {
+        breakEvenMonths = 0;
+    } else if (data.newUsers > 0 && totalCustomers > 0) {
+        const monthlyNewRevenue = data.newUsers * arpu;
         if (monthlyNewRevenue > 0) {
-            breakeven = Math.ceil(Math.abs(monthlyProfit) / monthlyNewRevenue);
-        } else {
-            breakeven = "∞";
+            breakEvenMonths = Math.ceil(Math.abs(netProfit) / monthlyNewRevenue);
         }
-    } else {
-        breakeven = "∞";
     }
-
-    // Sonuçları göster
-    document.getElementById('totalRevenue').textContent = formatCurrency(totalMonthlyRevenue);
-    document.getElementById('totalRevenueUSD').textContent = '$' + (totalMonthlyRevenue / usdRate).toFixed(2);
-    document.getElementById('annualRevenue').textContent = formatCurrency(totalAnnualRevenue);
-    document.getElementById('annualRevenueUSD').textContent = '($' + (totalAnnualRevenue / usdRate).toFixed(2) + ')';
     
-    document.getElementById('totalExpenses').textContent = formatCurrency(totalMonthlyExpenses);
-    document.getElementById('totalExpensesUSD').textContent = '$' + (totalMonthlyExpenses / usdRate).toFixed(2);
-    document.getElementById('annualExpenses').textContent = formatCurrency(totalAnnualExpenses);
-    document.getElementById('annualExpensesUSD').textContent = '($' + (totalAnnualExpenses / usdRate).toFixed(2) + ')';
+    // USD dönüşümleri
+    const revenueUSD = totalRevenue / data.usdtry;
+    const expensesUSD = totalExpenses / data.usdtry;
+    const profitUSD = netProfit / data.usdtry;
+    const mrrUSD = mrr / data.usdtry;
+    const arrUSD = arr / data.usdtry;
     
-    // Net kar/zarar
-    const monthlyProfitElement = document.getElementById('monthlyProfit');
-    monthlyProfitElement.textContent = formatCurrency(monthlyProfit);
-    monthlyProfitElement.className = 'big-number ' + (monthlyProfit >= 0 ? 'positive' : 'negative');
-    document.getElementById('monthlyProfitUSD').textContent = '$' + (monthlyProfit / usdRate).toFixed(2);
-    
-    const annualProfitElement = document.getElementById('annualProfit');
-    annualProfitElement.textContent = formatCurrency(annualProfit);
-    annualProfitElement.className = 'big-number ' + (annualProfit >= 0 ? 'positive' : 'negative');
-    document.getElementById('annualProfitUSD').textContent = '$' + (annualProfit / usdRate).toFixed(2);
-    
-    // Kâr marjı
-    const profitMarginElement = document.getElementById('profitMargin');
-    profitMarginElement.textContent = profitMargin.toFixed(1) + '%';
-    profitMarginElement.className = 'big-number ' + (profitMargin >= 0 ? 'positive' : 'negative');
-    
-    // MRR ve ARR
-    document.getElementById('mrr').textContent = formatCurrency(mrr);
-    document.getElementById('mrrUSD').textContent = '$' + (mrr / usdRate).toFixed(2);
-    document.getElementById('arr').textContent = formatCurrency(arr);
-    document.getElementById('arrUSD').textContent = '$' + (arr / usdRate).toFixed(2);
-    
-    // ARPU
-    document.getElementById('arpu').textContent = formatCurrency(arpu);
-    
-    // Churn Rate
-    const churnRateElement = document.getElementById('churnRate');
-    churnRateElement.textContent = churnRate.toFixed(1) + '%';
-    churnRateElement.className = 'big-number ' + (churnRate < 5 ? 'positive' : churnRate < 10 ? '' : 'negative');
-    
-    // Retention Rate
-    const retentionRateElement = document.getElementById('retentionRate');
-    retentionRateElement.textContent = retentionRate.toFixed(1) + '%';
-    retentionRateElement.className = 'big-number ' + (retentionRate > 95 ? 'positive' : retentionRate > 90 ? '' : 'negative');
-    
-    // CAC
-    document.getElementById('cac').textContent = formatCurrency(cac);
-    
-    // LTV
-    const ltvElement = document.getElementById('ltv');
-    ltvElement.textContent = formatCurrency(ltv);
-    ltvElement.className = 'big-number ' + (ltv > cac * 3 ? 'positive' : '');
-    
-    // LTV/CAC Oranı
-    const ltvCacElement = document.getElementById('ltvCacRatio');
-    ltvCacElement.textContent = ltvCacRatio.toFixed(1) + 'x';
-    ltvCacElement.className = 'big-number ' + (ltvCacRatio >= 3 ? 'positive' : ltvCacRatio >= 1 ? '' : 'negative');
-    
-    // Payback Period
-    const paybackElement = document.getElementById('paybackPeriod');
-    paybackElement.textContent = paybackPeriod === 0 || !isFinite(paybackPeriod) ? 'N/A' : paybackPeriod.toFixed(1) + ' ay';
-    paybackElement.className = 'big-number ' + (paybackPeriod > 0 && paybackPeriod <= 12 ? 'positive' : '');
-    
-    // Başa baş noktası
-    document.getElementById('breakeven').textContent = breakeven === "∞" ? "Belirsiz" : breakeven + " ay";
-
-    // Grafikleri güncelle
-    updateCharts({
-        totalMonthlyRevenue,
-        totalMonthlyExpenses,
-        package1Revenue: package1Users * package1Price,
-        package2Revenue: package2Users * package2Price,
-        package3Revenue: package3Users * package3Price,
-        onPremiseRevenue: onPremiseUsers * onPremisePrice,
+    return {
+        totalRevenue,
+        totalExpenses,
+        netProfit,
+        profitMargin,
         mrr,
-        monthlyProfit,
-        newUsers,
-        churnedUsers
+        arr,
+        arpu,
+        churnRate,
+        retentionRate,
+        cac,
+        ltv,
+        ltvCacRatio,
+        paybackPeriod,
+        breakEvenMonths,
+        totalCustomers,
+        endingCustomers: totalCustomers, // Şimdilik aynı
+        revenueUSD,
+        expensesUSD,
+        profitUSD,
+        mrrUSD,
+        arrUSD
+    };
+}
+
+// ==================== PANEL 2: METRICS DISPLAY ====================
+function populateMetricsMonthSelector() {
+    const select = document.getElementById('metricsMonthSelect');
+    select.innerHTML = '<option value="">Ay seçin...</option>';
+    
+    Object.keys(monthlyRecords).sort().reverse().forEach(month => {
+        const option = document.createElement('option');
+        option.value = month;
+        option.textContent = formatMonthDisplay(month);
+        select.appendChild(option);
     });
     
-    // Hedef izlemeyi güncelle
-    updateGoalTracking();
+    if (Object.keys(monthlyRecords).length > 0) {
+        const latestMonth = Object.keys(monthlyRecords).sort().reverse()[0];
+        select.value = latestMonth;
+        displayMonthMetrics(latestMonth);
+    }
 }
 
-function updateCharts(data) {
-    // 1. Gelir vs Gider Grafiği
-    updateRevenueExpenseChart(data.totalMonthlyRevenue, data.totalMonthlyExpenses);
-    
-    // 2. Paket Dağılım Grafiği
-    updatePackageDistributionChart(data.package1Revenue, data.package2Revenue, data.package3Revenue, data.onPremiseRevenue);
-    
-    // 3. 12 Aylık Projeksiyon Grafiği
-    updateProjectionChart(data.mrr, data.monthlyProfit, data.newUsers, data.churnedUsers);
-}
-
-function updateRevenueExpenseChart(revenue, expenses) {
-    const ctx = document.getElementById('revenueExpenseChart').getContext('2d');
-    
-    if (revenueExpenseChart) {
-        revenueExpenseChart.destroy();
+function displayMonthMetrics(month) {
+    if (!month) {
+        month = document.getElementById('metricsMonthSelect').value;
     }
     
-    revenueExpenseChart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: ['Gelir', 'Gider', 'Net Kar/Zarar'],
-            datasets: [{
-                label: 'Tutar (₺)',
-                data: [revenue, expenses, revenue - expenses],
-                backgroundColor: [
-                    'rgba(38, 166, 154, 0.8)',
-                    'rgba(239, 83, 80, 0.8)',
-                    revenue - expenses >= 0 ? 'rgba(0, 137, 123, 0.8)' : 'rgba(239, 83, 80, 0.8)'
-                ],
-                borderColor: [
-                    'rgba(38, 166, 154, 1)',
-                    'rgba(239, 83, 80, 1)',
-                    revenue - expenses >= 0 ? 'rgba(0, 137, 123, 1)' : 'rgba(239, 83, 80, 1)'
-                ],
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-                legend: {
-                    display: false
-                },
-                tooltip: {
-                    backgroundColor: '#FFFFFF',
-                    titleColor: '#00695C',
-                    bodyColor: '#546E7A',
-                    borderColor: '#B2DFDB',
-                    borderWidth: 1,
-                    callbacks: {
-                        label: function(context) {
-                            return '₺' + context.parsed.y.toFixed(2);
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    grid: {
-                        color: '#E0F2F1'
-                    },
-                    ticks: {
-                        color: '#546E7A',
-                        callback: function(value) {
-                            return '₺' + value;
-                        }
-                    }
-                },
-                x: {
-                    grid: {
-                        color: '#E0F2F1'
-                    },
-                    ticks: {
-                        color: '#546E7A'
-                    }
-                }
-            }
-        }
-    });
-}
-
-function updatePackageDistributionChart(pkg1, pkg2, pkg3, onPremise) {
-    const ctx = document.getElementById('packageDistributionChart').getContext('2d');
-    
-    if (packageDistributionChart) {
-        packageDistributionChart.destroy();
+    if (!month || !monthlyRecords[month]) {
+        document.getElementById('metricsDisplay').innerHTML = '<p>Bu ay için veri bulunamadı.</p>';
+        return;
     }
     
-    const total = pkg1 + pkg2 + pkg3 + onPremise;
+    const data = monthlyRecords[month];
+    const metrics = data.metrics;
     
-    if (total === 0) {
-        packageDistributionChart = new Chart(ctx, {
-            type: 'doughnut',
-            data: {
-                labels: ['Veri Yok'],
-                datasets: [{
-                    data: [1],
-                    backgroundColor: ['rgba(178, 223, 219, 0.8)']
-                }]
-            },
+    const html = `
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <h4>Toplam Gelir</h4>
+                <div class="metric-value" data-currency="TRY">${formatCurrency(metrics.totalRevenue)}</div>
+                <div class="metric-subvalue">$${formatNumber(metrics.revenueUSD)}</div>
+            </div>
+            
+            <div class="metric-card">
+                <h4>Net Kâr</h4>
+                <div class="metric-value" data-currency="TRY">${formatCurrency(metrics.netProfit)}</div>
+                <div class="metric-subvalue">$${formatNumber(metrics.profitUSD)}</div>
+            </div>
+            
+            <div class="metric-card">
+                <h4>MRR</h4>
+                <div class="metric-value" data-currency="TRY">${formatCurrency(metrics.mrr)}</div>
+                <div class="metric-subvalue">Aylık Yinelenen Gelir</div>
+            </div>
+            
+            <div class="metric-card">
+                <h4>ARR</h4>
+                <div class="metric-value" data-currency="TRY">${formatCurrency(metrics.arr)}</div>
+                <div class="metric-subvalue">Yıllık Yinelenen Gelir</div>
+            </div>
+            
+            <div class="metric-card">
+                <h4>Churn Rate</h4>
+                <div class="metric-value">${formatNumber(metrics.churnRate)}%</div>
+                <div class="metric-subvalue">Müşteri Kayıp Oranı</div>
+            </div>
+            
+            <div class="metric-card">
+                <h4>LTV/CAC Ratio</h4>
+                <div class="metric-value">${formatNumber(metrics.ltvCacRatio)}</div>
+                <div class="metric-subvalue">${metrics.ltvCacRatio >= 3 ? 'Sağlıklı' : 'İyileştirme Gerekli'}</div>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('metricsDisplay').innerHTML = html;
+    
+    updateMetricsCharts();
+}
+
+function updateMetricsCharts() {
+    const sortedMonths = Object.keys(monthlyRecords).sort();
+    
+    if (sortedMonths.length === 0) return;
+    
+    // Gelir Trend Chart
+    const revenueData = {
+        labels: sortedMonths.map(m => formatMonthDisplay(m)),
+        datasets: [{
+            label: 'Toplam Gelir (TRY)',
+            data: sortedMonths.map(m => monthlyRecords[m].metrics.totalRevenue),
+            borderColor: '#26A69A',
+            backgroundColor: 'rgba(38, 166, 154, 0.1)',
+            tension: 0.4,
+            fill: true
+        }, {
+            label: 'MRR (TRY)',
+            data: sortedMonths.map(m => monthlyRecords[m].metrics.mrr),
+            borderColor: '#42A5F5',
+            backgroundColor: 'rgba(66, 165, 245, 0.1)',
+            tension: 0.4,
+            fill: true
+        }]
+    };
+    
+    if (charts.revenueTrend) {
+        charts.revenueTrend.destroy();
+    }
+    
+    const revenueCtx = document.getElementById('revenueTrendChart');
+    if (revenueCtx) {
+        charts.revenueTrend = new Chart(revenueCtx, {
+            type: 'line',
+            data: revenueData,
             options: {
                 responsive: true,
                 maintainAspectRatio: true,
                 plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            color: '#546E7A'
+                    legend: { position: 'top' },
+                    title: { display: false }
+                },
+                scales: {
+                    y: { 
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return formatCurrency(value);
+                            }
                         }
                     }
                 }
             }
         });
+    }
+    
+    // Gelir vs Gider Chart (son ay)
+    const lastMonth = sortedMonths[sortedMonths.length - 1];
+    const lastData = monthlyRecords[lastMonth];
+    
+    const revenueExpenseData = {
+        labels: ['Gelir', 'Gider', 'Net Kâr'],
+        datasets: [{
+            data: [
+                lastData.metrics.totalRevenue,
+                lastData.metrics.totalExpenses,
+                lastData.metrics.netProfit
+            ],
+            backgroundColor: ['#26A69A', '#EF5350', '#66BB6A']
+        }]
+    };
+    
+    if (charts.revenueExpense) {
+        charts.revenueExpense.destroy();
+    }
+    
+    const revenueExpenseCtx = document.getElementById('revenueExpenseChart');
+    if (revenueExpenseCtx) {
+        charts.revenueExpense = new Chart(revenueExpenseCtx, {
+            type: 'doughnut',
+            data: revenueExpenseData,
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { position: 'bottom' },
+                    title: {
+                        display: true,
+                        text: `${formatMonthDisplay(lastMonth)} - Gelir Dağılımı`
+                    }
+                }
+            }
+        });
+    }
+}
+
+// ==================== PANEL 3: GOALS ====================
+function saveGoals() {
+    goals = {
+        goalRevenue: parseFloat(document.getElementById('goalRevenue').value) || 0,
+        goalCustomers: parseInt(document.getElementById('goalCustomers').value) || 0,
+        goalARR: parseFloat(document.getElementById('goalARR').value) || 0,
+        goalDate: document.getElementById('goalDate').value
+    };
+    
+    saveAllData();
+    alert('Hedefler kaydedildi!');
+    updateGoalTracking();
+}
+
+function loadGoalsToForm() {
+    if (goals.goalRevenue) document.getElementById('goalRevenue').value = goals.goalRevenue;
+    if (goals.goalCustomers) document.getElementById('goalCustomers').value = goals.goalCustomers;
+    if (goals.goalARR) document.getElementById('goalARR').value = goals.goalARR;
+    if (goals.goalDate) document.getElementById('goalDate').value = goals.goalDate;
+}
+
+function updateGoalTracking() {
+    if (!goals.goalRevenue && !goals.goalCustomers && !goals.goalARR) {
+        document.getElementById('goalsTracking').innerHTML = '<p>Henüz hedef belirlenmedi.</p>';
         return;
     }
     
-    packageDistributionChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: ['Paket 1', 'Paket 2', 'Paket 3', 'On-Premise'],
-            datasets: [{
-                label: 'Gelir Dağılımı',
-                data: [pkg1, pkg2, pkg3, onPremise],
-                backgroundColor: [
-                    'rgba(38, 166, 154, 0.8)',
-                    'rgba(0, 137, 123, 0.8)',
-                    'rgba(77, 182, 172, 0.8)',
-                    'rgba(0, 105, 92, 0.8)'
-                ],
-                borderColor: [
-                    'rgba(38, 166, 154, 1)',
-                    'rgba(0, 137, 123, 1)',
-                    'rgba(77, 182, 172, 1)',
-                    'rgba(0, 105, 92, 1)'
-                ],
-                borderWidth: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        color: '#546E7A',
-                        font: {
-                            size: 12
-                        }
-                    }
-                },
-                tooltip: {
-                    backgroundColor: '#FFFFFF',
-                    titleColor: '#00695C',
-                    bodyColor: '#546E7A',
-                    borderColor: '#B2DFDB',
-                    borderWidth: 1,
-                    callbacks: {
-                        label: function(context) {
-                            const value = context.parsed;
-                            const percentage = ((value / total) * 100).toFixed(1);
-                            return context.label + ': ₺' + value.toFixed(2) + ' (' + percentage + '%)';
-                        }
-                    }
-                }
-            }
-        }
-    });
-}
-
-function updateProjectionChart(mrr, monthlyProfit, newUsers, churnedUsers) {
-    const ctx = document.getElementById('projectionChart').getContext('2d');
-    
-    if (projectionChart) {
-        projectionChart.destroy();
-    }
-    
-    // 12 aylık projeksiyon hesapla
-    const months = ['Ay 1', 'Ay 2', 'Ay 3', 'Ay 4', 'Ay 5', 'Ay 6', 'Ay 7', 'Ay 8', 'Ay 9', 'Ay 10', 'Ay 11', 'Ay 12'];
-    const projectedRevenue = [];
-    const projectedProfit = [];
-    
-    let currentMRR = mrr;
-    let currentProfit = monthlyProfit;
-    
-    for (let i = 0; i < 12; i++) {
-        projectedRevenue.push(currentMRR);
-        projectedProfit.push(currentProfit);
-        
-        // Her ay yeni ve ayrılan müşterilere göre MRR'ı güncelle
-        // Basit yaklaşım: ortalama müşteri değeri ile yeni müşteri geliri ekle
-        const avgCustomerValue = mrr > 0 ? mrr / (newUsers + 1) : 0;
-        currentMRR = currentMRR + (newUsers * avgCustomerValue) - (churnedUsers * avgCustomerValue);
-        currentProfit = currentMRR - (monthlyProfit < 0 ? Math.abs(monthlyProfit) : 0);
-    }
-    
-    projectionChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: months,
-            datasets: [
-                {
-                    label: 'Tahmini Gelir (MRR)',
-                    data: projectedRevenue,
-                    borderColor: 'rgba(38, 166, 154, 1)',
-                    backgroundColor: 'rgba(38, 166, 154, 0.1)',
-                    tension: 0.4,
-                    fill: true,
-                    pointBackgroundColor: 'rgba(38, 166, 154, 1)',
-                    pointBorderColor: '#FFFFFF',
-                    pointHoverBackgroundColor: '#26A69A',
-                    pointHoverBorderColor: '#00695C'
-                },
-                {
-                    label: 'Tahmini Net Kar',
-                    data: projectedProfit,
-                    borderColor: 'rgba(0, 137, 123, 1)',
-                    backgroundColor: 'rgba(0, 137, 123, 0.1)',
-                    tension: 0.4,
-                    fill: true,
-                    pointBackgroundColor: 'rgba(0, 137, 123, 1)',
-                    pointBorderColor: '#FFFFFF',
-                    pointHoverBackgroundColor: '#00897B',
-                    pointHoverBorderColor: '#00695C'
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            interaction: {
-                mode: 'index',
-                intersect: false,
-            },
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        color: '#546E7A',
-                        font: {
-                            size: 12
-                        }
-                    }
-                },
-                tooltip: {
-                    backgroundColor: '#FFFFFF',
-                    titleColor: '#00695C',
-                    bodyColor: '#546E7A',
-                    borderColor: '#B2DFDB',
-                    borderWidth: 1,
-                    callbacks: {
-                        label: function(context) {
-                            return context.dataset.label + ': ₺' + context.parsed.y.toFixed(2);
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    grid: {
-                        color: '#E0F2F1'
-                    },
-                    ticks: {
-                        color: '#546E7A',
-                        callback: function(value) {
-                            return '₺' + value;
-                        }
-                    }
-                },
-                x: {
-                    grid: {
-                        color: '#E0F2F1'
-                    },
-                    ticks: {
-                        color: '#546E7A'
-                    }
-                }
-            }
-        }
-    });
-}
-
-function formatCurrency(amount) {
-    return '₺' + amount.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
-}
-
-function resetAll() {
-    // Ay seçimi - Bu ayı varsayılan olarak seç
-    const today = new Date();
-    const currentMonth = today.toISOString().substring(0, 7); // "2026-03" formatında
-    document.getElementById('recordMonth').value = currentMonth;
-    
-    // Döviz kuru
-    document.getElementById('usdRate').value = 34.50;
-    
-    // Gelir bölümü - Varsayılan değerleri ayarla
-    document.getElementById('package1Users').value = 10;
-    document.getElementById('package1Price').value = 7;
-    document.getElementById('package2Users').value = 7;
-    document.getElementById('package2Price').value = 12;
-    document.getElementById('package3Users').value = 6;
-    document.getElementById('package3Price').value = 25;
-    document.getElementById('onPremiseUsers').value = 0;
-    document.getElementById('onPremisePrice').value = 0;
-    document.getElementById('newUsers').value = 5;
-    document.getElementById('churnedUsers').value = 1;
-    document.getElementById('setupFees').value = 0;
-    document.getElementById('additionalRevenue').value = 0;
-    
-    // Gider bölümü - Tümünü sıfırla
-    document.getElementById('salaries').value = 0;
-    document.getElementById('serverCosts').value = 0;
-    document.getElementById('marketing').value = 0;
-    document.getElementById('salesCost').value = 0;
-    document.getElementById('software').value = 0;
-    document.getElementById('office').value = 0;
-    document.getElementById('support').value = 0;
-    document.getElementById('otherExpenses').value = 0;
-    
-    // Gider detaylarını sıfırla
-    expenseDetails = {
-        salaries: [],
-        serverCosts: [],
-        marketing: [],
-        salesCost: [],
-        software: [],
-        office: [],
-        support: [],
-        otherExpenses: []
-    };
-    
-    // Hesapla
-    calculateAll();
-}
-
-// Gider Detay Sistemi
-let expenseDetails = {
-    salaries: [],
-    serverCosts: [],
-    marketing: [],
-    salesCost: [],
-    software: [],
-    office: [],
-    support: [],
-    otherExpenses: []
-};
-
-let currentExpenseId = '';
-
-const expenseLabels = {
-    salaries: 'Maaşlar ve Personel Giderleri',
-    serverCosts: 'Sunucu ve Hosting Maliyetleri',
-    marketing: 'Pazarlama ve Reklam',
-    salesCost: 'Satış Giderleri',
-    software: 'Yazılım ve Lisans Giderleri',
-    office: 'Ofis ve İşletme Giderleri',
-    support: 'Müşteri Desteği',
-    otherExpenses: 'Diğer Giderler'
-};
-
-function openExpenseDetail(expenseId) {
-    currentExpenseId = expenseId;
-    document.getElementById('expenseModalTitle').textContent = expenseLabels[expenseId];
-    
-    // Mevcut detayları yükle
-    renderExpenseItems();
-    
-    // Modal'ı aç
-    document.getElementById('expenseDetailModal').classList.add('active');
-}
-
-function closeExpenseDetailModal() {
-    document.getElementById('expenseDetailModal').classList.remove('active');
-}
-
-// Modal kapatma butonları
-document.getElementById('closeExpenseModal').addEventListener('click', closeExpenseDetailModal);
-
-document.getElementById('expenseDetailModal').addEventListener('click', function(e) {
-    if (e.target === this) {
-        closeExpenseDetailModal();
-    }
-});
-
-function renderExpenseItems() {
-    const container = document.getElementById('expenseDetailList');
-    container.innerHTML = '';
-    
-    const items = expenseDetails[currentExpenseId];
-    
-    if (items.length === 0) {
-        // İlk satırı otomatik ekle
-        addExpenseItem();
+    const sortedMonths = Object.keys(monthlyRecords).sort();
+    if (sortedMonths.length === 0) {
+        document.getElementById('goalsTracking').innerHTML = '<p>Henüz aylık veri girilmedi.</p>';
         return;
     }
     
-    items.forEach((item, index) => {
-        const row = document.createElement('div');
-        row.className = 'expense-item-row';
-        row.innerHTML = `
-            <input type="text" placeholder="Açıklama" value="${item.description}" 
-                   onchange="updateExpenseItem(${index}, 'description', this.value)">
-            <input type="number" placeholder="Tutar" value="${item.amount}" min="0" step="0.01"
-                   onchange="updateExpenseItem(${index}, 'amount', this.value)">
-            <button class="remove-item-btn" onclick="removeExpenseItem(${index})">×</button>
-        `;
-        container.appendChild(row);
-    });
+    // Son ayın verisini al
+    const lastMonth = sortedMonths[sortedMonths.length - 1];
+    const lastData = monthlyRecords[lastMonth];
+    const metrics = lastData.metrics;
     
-    calculateExpenseTotal();
-}
-
-function addExpenseItem() {
-    expenseDetails[currentExpenseId].push({
-        description: '',
-        amount: 0
-    });
-    renderExpenseItems();
-}
-
-function removeExpenseItem(index) {
-    expenseDetails[currentExpenseId].splice(index, 1);
-    renderExpenseItems();
-}
-
-function updateExpenseItem(index, field, value) {
-    expenseDetails[currentExpenseId][index][field] = value;
-    calculateExpenseTotal();
-}
-
-function calculateExpenseTotal() {
-    const items = expenseDetails[currentExpenseId];
-    const total = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
-    document.getElementById('expenseDetailTotal').textContent = '₺' + total.toFixed(2);
-}
-
-function saveExpenseDetail() {
-    const items = expenseDetails[currentExpenseId];
-    const total = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
+    // Mevcut durumu hesapla
+    const currentRevenue = metrics.totalRevenue;
+    const currentCustomers = metrics.endingCustomers;
+    const currentARR = metrics.arr;
     
-    // Ana input'a toplamı yaz
-    document.getElementById(currentExpenseId).value = total.toFixed(2);
+    // İlerleme yüzdelerini hesapla
+    const revenueProgress = goals.goalRevenue > 0 ? (currentRevenue / goals.goalRevenue) * 100 : 0;
+    const customersProgress = goals.goalCustomers > 0 ? (currentCustomers / goals.goalCustomers) * 100 : 0;
+    const arrProgress = goals.goalARR > 0 ? (currentARR / goals.goalARR) * 100 : 0;
     
-    // Hesaplamaları güncelle
-    calculateAll();
+    let html = '';
     
-    // Modal'ı kapat
-    closeExpenseDetailModal();
-}
-
-// ========== AI ANALİZ SİSTEMİ ==========
-
-// AI Modal kontrolleri
-document.getElementById('aiAnalysisBtn').addEventListener('click', function() {
-    document.getElementById('aiAnalysisModal').classList.add('active');
-});
-
-document.getElementById('closeAiModal').addEventListener('click', function() {
-    document.getElementById('aiAnalysisModal').classList.remove('active');
-});
-
-document.getElementById('aiAnalysisModal').addEventListener('click', function(e) {
-    if (e.target === this) {
-        this.classList.remove('active');
+    if (goals.goalRevenue > 0) {
+        html += createGoalProgressHTML('Gelir Hedefi', currentRevenue, goals.goalRevenue, revenueProgress, 'TRY');
     }
-});
-
-document.getElementById('startAnalysisBtn').addEventListener('click', performAIAnalysis);
-
-// Tüm finansal verileri toplayan fonksiyon
-function collectFinancialData() {
-    const usdRate = parseFloat(document.getElementById('usdRate').value) || 34.50;
     
-    // Gelir verileri
-    const package1Users = parseFloat(document.getElementById('package1Users').value) || 0;
-    const package1Price = parseFloat(document.getElementById('package1Price').value) || 0;
-    const package2Users = parseFloat(document.getElementById('package2Users').value) || 0;
-    const package2Price = parseFloat(document.getElementById('package2Price').value) || 0;
-    const package3Users = parseFloat(document.getElementById('package3Users').value) || 0;
-    const package3Price = parseFloat(document.getElementById('package3Price').value) || 0;
-    const onPremiseUsers = parseFloat(document.getElementById('onPremiseUsers').value) || 0;
-    const onPremisePrice = parseFloat(document.getElementById('onPremisePrice').value) || 0;
+    if (goals.goalCustomers > 0) {
+        html += createGoalProgressHTML('Müşteri Sayısı Hedefi', currentCustomers, goals.goalCustomers, customersProgress, '');
+    }
     
-    const mrr = (package1Users * package1Price) + (package2Users * package2Price) + 
-                (package3Users * package3Price) + (onPremiseUsers * onPremisePrice);
-    const totalCustomers = package1Users + package2Users + package3Users + onPremiseUsers;
-    const arr = mrr * 12;
+    if (goals.goalARR > 0) {
+        html += createGoalProgressHTML('ARR Hedefi', currentARR, goals.goalARR, arrProgress, 'TRY');
+    }
     
-    // Gider verileri
-    const salaries = parseFloat(document.getElementById('salaries').value) || 0;
-    const serverCosts = parseFloat(document.getElementById('serverCosts').value) || 0;
-    const marketing = parseFloat(document.getElementById('marketing').value) || 0;
-    const salesCost = parseFloat(document.getElementById('salesCost').value) || 0;
-    const software = parseFloat(document.getElementById('software').value) || 0;
-    const office = parseFloat(document.getElementById('office').value) || 0;
-    const support = parseFloat(document.getElementById('support').value) || 0;
-    const otherExpenses = parseFloat(document.getElementById('otherExpenses').value) || 0;
-    
-    const totalExpenses = salaries + serverCosts + marketing + salesCost + software + office + support + otherExpenses;
-    const monthlyProfit = mrr - totalExpenses;
-    
-    // Metrikler
-    const arpu = totalCustomers > 0 ? mrr / totalCustomers : 0;
-    const churnedUsers = parseFloat(document.getElementById('churnedUsers').value) || 0;
-    const newUsers = parseFloat(document.getElementById('newUsers').value) || 0;
-    const churnRate = totalCustomers > 0 ? (churnedUsers / totalCustomers * 100) : 0;
-    const cac = newUsers > 0 ? (marketing + salesCost) / newUsers : 0;
-    const avgCustomerLifetimeMonths = churnRate > 0 ? 100 / churnRate : 0;
-    const ltv = arpu * avgCustomerLifetimeMonths;
-    const ltvCacRatio = cac > 0 ? ltv / cac : 0;
-    const profitMargin = mrr > 0 ? (monthlyProfit / mrr * 100) : 0;
-    
-    return {
-        usdRate,
-        revenue: {
-            mrr: mrr,
-            mrrUSD: mrr / usdRate,
-            arr: arr,
-            arrUSD: arr / usdRate,
-            totalCustomers,
-            packages: {
-                package1: { users: package1Users, price: package1Price, revenue: package1Users * package1Price },
-                package2: { users: package2Users, price: package2Price, revenue: package2Users * package2Price },
-                package3: { users: package3Users, price: package3Price, revenue: package3Users * package3Price },
-                onPremise: { users: onPremiseUsers, price: onPremisePrice, revenue: onPremiseUsers * onPremisePrice }
-            }
-        },
-        expenses: {
-            total: totalExpenses,
-            totalUSD: totalExpenses / usdRate,
-            breakdown: {
-                salaries, serverCosts, marketing, salesCost, software, office, support, otherExpenses
-            }
-        },
-        profitability: {
-            monthlyProfit,
-            monthlyProfitUSD: monthlyProfit / usdRate,
-            annualProfit: monthlyProfit * 12,
-            profitMargin
-        },
-        metrics: {
-            arpu,
-            arpuUSD: arpu / usdRate,
-            churnRate,
-            newUsers,
-            churnedUsers,
-            cac,
-            cacUSD: cac / usdRate,
-            ltv,
-            ltvUSD: ltv / usdRate,
-            ltvCacRatio,
-            avgCustomerLifetimeMonths
-        }
-    };
+    document.getElementById('goalsTracking').innerHTML = html;
 }
 
-// AI Analiz fonksiyonu
+function createGoalProgressHTML(title, current, target, percentage, currency) {
+    const clampedPercentage = Math.min(percentage, 100);
+    const formattedCurrent = currency === 'TRY' ? formatCurrency(current) : formatNumber(current);
+    const formattedTarget = currency === 'TRY' ? formatCurrency(target) : formatNumber(target);
+    
+    return `
+        <div class="goal-progress">
+            <h4>${title}</h4>
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" style="width: ${clampedPercentage}%">
+                    ${clampedPercentage.toFixed(1)}%
+                </div>
+            </div>
+            <div class="goal-stats">
+                <span>Mevcut: ${formattedCurrent}</span>
+                <span>Hedef: ${formattedTarget}</span>
+                <span>Kalan: ${currency === 'TRY' ? formatCurrency(target - current) : formatNumber(target - current)}</span>
+            </div>
+        </div>
+    `;
+}
+
+// ==================== PANEL 4: AI ANALYSIS ====================
+function toggleApiFields() {
+    const provider = document.getElementById('aiProvider').value;
+    const geminiField = document.getElementById('geminiApiKey').parentElement;
+    const qwenField = document.getElementById('qwenApiKey').parentElement;
+    
+    if (provider === 'gemini') {
+        geminiField.style.display = 'flex';
+        qwenField.style.display = 'none';
+    } else {
+        geminiField.style.display = 'none';
+        qwenField.style.display = 'flex';
+    }
+}
+
 async function performAIAnalysis() {
     const provider = document.getElementById('aiProvider').value;
     const apiKey = provider === 'gemini' 
-        ? document.getElementById('geminiApiKey').value.trim()
-        : document.getElementById('qwenApiKey').value.trim();
+        ? document.getElementById('geminiApiKey').value 
+        : document.getElementById('qwenApiKey').value;
     
     if (!apiKey) {
-        alert('Lütfen API key girin.');
+        alert('Lütfen API anahtarınızı girin!');
         return;
     }
     
-    // Gemini API key format kontrolü
-    if (provider === 'gemini' && !apiKey.startsWith('AIza')) {
-        alert('Gemini API key formatı hatalı. API key "AIza" ile başlamalıdır.');
+    // API anahtarını kaydet
+    localStorage.setItem(provider === 'gemini' ? 'geminiApiKey' : 'qwenApiKey', apiKey);
+    
+    if (Object.keys(monthlyRecords).length === 0) {
+        alert('Lütfen önce aylık verileri girin!');
         return;
     }
     
     // Loading göster
-    document.getElementById('loadingSpinner').style.display = 'flex';
+    document.getElementById('loadingSpinner').style.display = 'block';
     document.getElementById('aiResponse').innerHTML = '';
-    document.getElementById('startAnalysisBtn').disabled = true;
+    
+    // Analiz için veri hazırla
+    const analysisData = prepareAnalysisData();
     
     try {
-        const financialData = collectFinancialData();
-        
-        // Prompt hazırla
-        const prompt = `Sen bir SaaS işletmesi finansal danışmanısın. Aşağıdaki finansal verileri analiz et ve detaylı öneriler sun:
-
-GELIRLER:
-- Aylık Tekrarlayan Gelir (MRR): ₺${financialData.revenue.mrr.toFixed(2)} ($${financialData.revenue.mrrUSD.toFixed(2)})
-- Yıllık Tekrarlayan Gelir (ARR): ₺${financialData.revenue.arr.toFixed(2)} ($${financialData.revenue.arrUSD.toFixed(2)})
-- Toplam Müşteri: ${financialData.revenue.totalCustomers}
-- Paket 1: ${financialData.revenue.packages.package1.users} müşteri × ₺${financialData.revenue.packages.package1.price}
-- Paket 2: ${financialData.revenue.packages.package2.users} müşteri × ₺${financialData.revenue.packages.package2.price}
-- Paket 3: ${financialData.revenue.packages.package3.users} müşteri × ₺${financialData.revenue.packages.package3.price}
-- On-Premise: ${financialData.revenue.packages.onPremise.users} müşteri × ₺${financialData.revenue.packages.onPremise.price}
-
-GİDERLER:
-- Toplam Aylık Gider: ₺${financialData.expenses.total.toFixed(2)} ($${financialData.expenses.totalUSD.toFixed(2)})
-- Maaşlar: ₺${financialData.expenses.breakdown.salaries}
-- Sunucu: ₺${financialData.expenses.breakdown.serverCosts}
-- Pazarlama: ₺${financialData.expenses.breakdown.marketing}
-- Satış: ₺${financialData.expenses.breakdown.salesCost}
-
-KARLILIK:
-- Aylık Net Kar: ₺${financialData.profitability.monthlyProfit.toFixed(2)} ($${financialData.profitability.monthlyProfitUSD.toFixed(2)})
-- Yıllık Net Kar: ₺${financialData.profitability.annualProfit.toFixed(2)}
-- Kâr Marjı: %${financialData.profitability.profitMargin.toFixed(1)}
-
-METRIKLER:
-- ARPU: ₺${financialData.metrics.arpu.toFixed(2)} ($${financialData.metrics.arpuUSD.toFixed(2)})
-- Churn Rate: %${financialData.metrics.churnRate.toFixed(1)}
-- CAC: ₺${financialData.metrics.cac.toFixed(2)} ($${financialData.metrics.cacUSD.toFixed(2)})
-- LTV: ₺${financialData.metrics.ltv.toFixed(2)} ($${financialData.metrics.ltvUSD.toFixed(2)})
-- LTV/CAC Oranı: ${financialData.metrics.ltvCacRatio.toFixed(2)}x
-- Ortalama Müşteri Ömrü: ${financialData.metrics.avgCustomerLifetimeMonths.toFixed(1)} ay
-
-Lütfen şu konularda detaylı analiz yap:
-1. Genel Durum Değerlendirmesi
-2. Güçlü Yönler
-3. Risk Alanları ve Sorunlar
-4. Kısa Vadeli Öneriler (1-3 ay)
-5. Uzun Vadeli Stratejiler (6-12 ay)
-6. Finansal Hedefler
-
-Analizi Türkçe yap ve işletme sahibine özel, uygulama yapılabilir önerilerde bulun.`;
-
-        let aiAnalysis;
-        
+        let response;
         if (provider === 'gemini') {
-            // Google Gemini API çağrısı
-            const geminiEndpoint = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-            
-            const response = await fetch(geminiEndpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [{
-                            text: prompt
-                        }]
-                    }],
-                    generationConfig: {
-                        temperature: 0.7,
-                        maxOutputTokens: 2048
-                    }
-                })
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                const errorMsg = errorData.error?.message || response.statusText;
-                const errorDetails = errorData.error?.details || [];
-                
-                let detailedError = `Gemini API Hatası (${response.status}): ${errorMsg}`;
-                if (errorDetails.length > 0) {
-                    detailedError += '\n' + errorDetails.map(d => d.reason || d.message).join(', ');
-                }
-                throw new Error(detailedError);
-            }
-
-            const data = await response.json();
-            aiAnalysis = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Analiz alınamadı.';
-            
+            response = await analyzeWithGemini(apiKey, analysisData);
         } else {
-            // Qwen API çağrısı
-            const endpoint = document.getElementById('qwenEndpoint').value.trim();
-            
-            const response = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${apiKey}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: "qwen-turbo",
-                    input: {
-                        messages: [
-                            {
-                                role: "system",
-                                content: "Sen uzman bir SaaS finansal danışmanısın. Detaylı, yapıcı ve uygulama yapılabilir öneriler sunuyorsun."
-                            },
-                            {
-                                role: "user",
-                                content: prompt
-                            }
-                        ]
-                    },
-                    parameters: {
-                        result_format: "message"
-                    }
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error(`Qwen API Hatası: ${response.status} - ${response.statusText}`);
-            }
-
-            const data = await response.json();
-            aiAnalysis = data.output?.choices?.[0]?.message?.content || data.output?.text || 'Analiz alınamadı.';
+            response = await analyzeWithQwen(apiKey, analysisData);
         }
         
-        // Sonucu göster
-        displayAIAnalysis(aiAnalysis);
-        
+        document.getElementById('aiResponse').innerHTML = formatAIResponse(response);
     } catch (error) {
-        console.error('AI Analiz Hatası:', error);
-        const provider = document.getElementById('aiProvider').value;
-        
-        let troubleshootingTips = '';
-        if (provider === 'gemini') {
-            troubleshootingTips = `
-                <strong>Gemini API Sorun Giderme:</strong><br>
-                • <strong>Model güncellendi:</strong> Artık Gemini 1.5 Flash kullanılıyor<br>
-                • API key formatını kontrol edin (AIza ile başlamalı)<br>
-                • <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a>'dan yeni key alın<br>
-                • <strong>ÖNEMLİ:</strong> API key'de "API restrictions" bölümünde hiçbir kısıtlama olmamalı<br>
-                • "Generative Language API" servisinin aktif olduğundan emin olun<br>
-                • Tarayıcı konsolunu (F12) kontrol edin - CORS hatası varsa key kısıtlamalarını kaldırın<br>
-                • Ücretsiz kota: 15 istek/dakika, 1 milyon token/gün
-            `;
-        } else {
-            troubleshootingTips = `
-                <strong>Qwen API Sorun Giderme:</strong><br>
-                • API key doğru kopyalandığından emin olun<br>
-                • Endpoint adresi doğru mu kontrol edin<br>
-                • Ücretsiz deneme kredileriniz bitti mi?<br>
-                • Dashboard'dan API erişimi aktif mi kontrol edin
-            `;
-        }
-        
         document.getElementById('aiResponse').innerHTML = `
-            <div style="color: #F44336; padding: 20px; background: #FFEBEE; border-radius: 8px;">
+            <div style="color: #EF5350; padding: 20px; background: #FFEBEE; border-radius: 8px;">
                 <h4>❌ Hata Oluştu</h4>
-                <p style="font-weight: bold; margin: 10px 0;">${error.message}</p>
-                <p style="font-size: 0.9em; margin-top: 15px; line-height: 1.6;">
-                    ${troubleshootingTips}
-                </p>
+                <p>${error.message}</p>
             </div>
         `;
     } finally {
         document.getElementById('loadingSpinner').style.display = 'none';
-        document.getElementById('startAnalysisBtn').disabled = false;
     }
 }
 
-function displayAIAnalysis(analysisText) {
-    const responseDiv = document.getElementById('aiResponse');
-    
-    // Markdown-like formatting
-    let formattedText = analysisText
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/##\s+(.*?)$/gm, '<h4>$1</h4>')
-        .replace(/###\s+(.*?)$/gm, '<h4>$1</h4>')
-        .replace(/\n\n/g, '</p><p>')
-        .replace(/(\d+\.\s.*?)(?=\n|$)/g, '<li>$1</li>')
-        .replace(/•\s*(.*?)(?=\n|$)/g, '<li>$1</li>')
-        .replace(/<\/p><li>/g, '<ul><li>')
-        .replace(/<\/li><p>/g, '</li></ul><p>');
-    
-    // Metrikleri highlight et
-    formattedText = formattedText
-        .replace(/(₺[\d,]+\.?\d*)/g, '<span class="metric-highlight">$1</span>')
-        .replace(/(\$[\d,]+\.?\d*)/g, '<span class="metric-highlight">$1</span>')
-        .replace(/(%[\d]+\.?\d*)/g, '<span class="metric-highlight">$1</span>');
-    
-    responseDiv.innerHTML = `<p>${formattedText}</p>`;
-}
-
-// AI Provider alan geçişi
-function toggleApiFields() {
-    const provider = document.getElementById('aiProvider').value;
-    const geminiFields = document.getElementById('geminiFields');
-    const qwenFields = document.getElementById('qwenFields');
-    
-    if (provider === 'gemini') {
-        geminiFields.style.display = 'block';
-        qwenFields.style.display = 'none';
-    } else {
-        geminiFields.style.display = 'none';
-        qwenFields.style.display = 'block';
-    }
-}
-
-// API Bağlantı Testi
-async function testApiConnection(provider) {
-    const resultDiv = document.getElementById(provider + 'TestResult');
-    const testBtn = event.target;
-    
-    // API key al
-    const apiKey = provider === 'gemini' 
-        ? document.getElementById('geminiApiKey').value.trim()
-        : document.getElementById('qwenApiKey').value.trim();
-    
-    if (!apiKey) {
-        resultDiv.className = 'error';
-        resultDiv.innerHTML = '❌ API key girin';
-        resultDiv.style.display = 'block';
-        return;
-    }
-    
-    // Format kontrolü (Gemini için)
-    if (provider === 'gemini' && !apiKey.startsWith('AIza')) {
-        resultDiv.className = 'error';
-        resultDiv.innerHTML = '❌ Gemini API key formatı hatalı. "AIza" ile başlamalı.';
-        resultDiv.style.display = 'block';
-        return;
-    }
-    
-    // Test başladı
-    testBtn.disabled = true;
-    testBtn.textContent = 'Test ediliyor...';
-    resultDiv.style.display = 'none';
-    
-    try {
-        if (provider === 'gemini') {
-            // Gemini test
-            const endpoint = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-            
-            const response = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    contents: [{
-                        parts: [{
-                            text: 'Merhaba, bağlantı testi.'
-                        }]
-                    }]
-                })
-            });
-            
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`);
-            }
-            
-            const data = await response.json();
-            if (data.candidates && data.candidates.length > 0) {
-                resultDiv.className = 'success';
-                resultDiv.innerHTML = '✅ API bağlantısı başarılı! Key geçerli.';
-            } else {
-                throw new Error('Beklenmeyen yanıt formatı');
-            }
-            
-        } else {
-            // Qwen test
-            const endpoint = document.getElementById('qwenEndpoint').value.trim();
-            
-            const response = await fetch(endpoint, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${apiKey}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    model: "qwen-turbo",
-                    input: {
-                        messages: [{
-                            role: "user",
-                            content: "Test"
-                        }]
-                    },
-                    parameters: {
-                        result_format: "message"
-                    }
-                })
-            });
-            
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-            }
-            
-            const data = await response.json();
-            if (data.output) {
-                resultDiv.className = 'success';
-                resultDiv.innerHTML = '✅ API bağlantısı başarılı! Key geçerli.';
-            } else {
-                throw new Error('Beklenmeyen yanıt formatı');
-            }
-        }
-        
-        resultDiv.style.display = 'block';
-        
-    } catch (error) {
-        resultDiv.className = 'error';
-        resultDiv.innerHTML = `❌ Bağlantı başarısız: ${error.message}`;
-        resultDiv.style.display = 'block';
-    } finally {
-        testBtn.disabled = false;
-        testBtn.textContent = 'Test';
-    }
-}
-
-// API key'leri localStorage'a kaydet
-document.getElementById('geminiApiKey').addEventListener('input', function() {
-    if (this.value.trim()) {
-        localStorage.setItem('geminiApiKey', this.value.trim());
-    }
-});
-
-document.getElementById('qwenApiKey').addEventListener('input', function() {
-    if (this.value.trim()) {
-        localStorage.setItem('qwenApiKey', this.value.trim());
-    }
-});
-
-// Sayfa yüklendiğinde kaydedilmiş API key'leri yükle ve field'ları ayarla
-window.addEventListener('load', function() {
-    // Bu ayı varsayılan olarak seç
-    const today = new Date();
-    const currentMonth = today.toISOString().substring(0, 7);
-    document.getElementById('recordMonth').value = currentMonth;
-    
-    const savedGeminiKey = localStorage.getItem('geminiApiKey');
-    if (savedGeminiKey) {
-        document.getElementById('geminiApiKey').value = savedGeminiKey;
-    }
-    
-    const savedQwenKey = localStorage.getItem('qwenApiKey');
-    if (savedQwenKey) {
-        document.getElementById('qwenApiKey').value = savedQwenKey;
-    }
-    
-    // İlk yüklemede doğru field'ları göster
-    toggleApiFields();
-    
-    // Geçmiş performans ve hedefleri yükle
-    updateSavedRecordsCount();
-    calculateHistoricalPerformance();
-    loadGoals();
-    updateGoalTracking();
-});
-
-// ==================== AYLIK KAYIT YÖNETİMİ ====================
-
-function saveMonthlyRecord() {
-    const monthInput = document.getElementById('recordMonth');
-    const month = monthInput.value;
-    
-    if (!month) {
-        alert('Lütfen bir ay seçin!');
-        return;
-    }
-    
-    // Mevcut tüm verileri al
-    const record = {
-        month: month,
-        timestamp: Date.now(),
-        usdRate: parseFloat(document.getElementById('usdRate').value) || 34.50,
-        
-        // Paket verileri
-        package1: {
-            users: parseInt(document.getElementById('package1Users').value) || 0,
-            price: parseFloat(document.getElementById('package1Price').value) || 0
-        },
-        package2: {
-            users: parseInt(document.getElementById('package2Users').value) || 0,
-            price: parseFloat(document.getElementById('package2Price').value) || 0
-        },
-        package3: {
-            users: parseInt(document.getElementById('package3Users').value) || 0,
-            price: parseFloat(document.getElementById('package3Price').value) || 0
-        },
-        onPremise: {
-            users: parseInt(document.getElementById('onPremiseUsers').value) || 0,
-            price: parseFloat(document.getElementById('onPremisePrice').value) || 0
-        },
-        
-        // Müşteri metrikleri
-        newCustomers: parseInt(document.getElementById('newCustomers').value) || 0,
-        churnedCustomers: parseInt(document.getElementById('churnedCustomers').value) || 0,
-        
-        // Giderler
-        expenses: {
-            salaries: parseFloat(document.getElementById('salaries').value) || 0,
-            serverCosts: parseFloat(document.getElementById('serverCosts').value) || 0,
-            marketing: parseFloat(document.getElementById('marketing').value) || 0,
-            salesCost: parseFloat(document.getElementById('salesCost').value) || 0,
-            software: parseFloat(document.getElementById('software').value) || 0,
-            office: parseFloat(document.getElementById('office').value) || 0,
-            support: parseFloat(document.getElementById('support').value) || 0,
-            otherExpenses: parseFloat(document.getElementById('otherExpenses').value) || 0
-        },
-        
-        // Gider detayları
-        expenseDetails: JSON.parse(JSON.stringify(expenseDetails)),
-        
-        // Hesaplanmış metrikler (calculateAll'dan)
-        metrics: collectCalculatedMetrics()
+function prepareAnalysisData() {
+    const sortedMonths = Object.keys(monthlyRecords).sort();
+    const summary = {
+        totalMonths: sortedMonths.length,
+        months: []
     };
     
-    // LocalStorage'a kaydet
-    let records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    records[month] = record;
-    localStorage.setItem('monthlyRecords', JSON.stringify(records));
-    
-    alert(`✅ ${formatMonthName(month)} ayı başarıyla kaydedildi!`);
-    updateSavedRecordsCount();
-    calculateHistoricalPerformance();
-    updateGoalTracking();
-}
-
-function collectCalculatedMetrics() {
-    // calculateAll fonksiyonundan hesaplanan metrikleri topla
-    const package1Revenue = (parseInt(document.getElementById('package1Users').value) || 0) * 
-                           (parseFloat(document.getElementById('package1Price').value) || 0);
-    const package2Revenue = (parseInt(document.getElementById('package2Users').value) || 0) * 
-                           (parseFloat(document.getElementById('package2Price').value) || 0);
-    const package3Revenue = (parseInt(document.getElementById('package3Users').value) || 0) * 
-                           (parseFloat(document.getElementById('package3Price').value) || 0);
-    const onPremiseRevenue = (parseInt(document.getElementById('onPremiseUsers').value) || 0) * 
-                            (parseFloat(document.getElementById('onPremisePrice').value) || 0);
-    
-    const totalCustomers = (parseInt(document.getElementById('package1Users').value) || 0) +
-                          (parseInt(document.getElementById('package2Users').value) || 0) +
-                          (parseInt(document.getElementById('package3Users').value) || 0) +
-                          (parseInt(document.getElementById('onPremiseUsers').value) || 0);
-    
-    const mrr = package1Revenue + package2Revenue + package3Revenue + onPremiseRevenue;
-    
-    const totalExpenses = (parseFloat(document.getElementById('salaries').value) || 0) +
-                         (parseFloat(document.getElementById('serverCosts').value) || 0) +
-                         (parseFloat(document.getElementById('marketing').value) || 0) +
-                         (parseFloat(document.getElementById('salesCost').value) || 0) +
-                         (parseFloat(document.getElementById('officeRent').value) || 0) +
-                         (parseFloat(document.getElementById('legalAccounting').value) || 0) +
-                         (parseFloat(document.getElementById('software').value) || 0) +
-                         (parseFloat(document.getElementById('otherExpenses').value) || 0);
-    
-    const profit = mrr - totalExpenses;
-    
-    return {
-        mrr: mrr,
-        arr: mrr * 12,
-        totalCustomers: totalCustomers,
-        totalExpenses: totalExpenses,
-        profit: profit,
-        profitMargin: mrr > 0 ? (profit / mrr) * 100 : 0
-    };
-}
-
-function loadMonthlyRecord() {
-    const monthInput = document.getElementById('recordMonth');
-    const month = monthInput.value;
-    
-    if (!month) {
-        alert('Lütfen yüklemek istediğiniz ayı seçin!');
-        return;
-    }
-    
-    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    const record = records[month];
-    
-    if (!record) {
-        alert('Bu ay için kayıtlı veri bulunamadı!');
-        return;
-    }
-    
-    // Verileri forma yükle
-    document.getElementById('usdRate').value = record.usdRate;
-    
-    document.getElementById('package1Users').value = record.package1.users;
-    document.getElementById('package1Price').value = record.package1.price;
-    document.getElementById('package2Users').value = record.package2.users;
-    document.getElementById('package2Price').value = record.package2.price;
-    document.getElementById('package3Users').value = record.package3.users;
-    document.getElementById('package3Price').value = record.package3.price;
-    document.getElementById('onPremiseUsers').value = record.onPremise.users;
-    document.getElementById('onPremisePrice').value = record.onPremise.price;
-    
-    document.getElementById('newCustomers').value = record.newCustomers;
-    document.getElementById('churnedCustomers').value = record.churnedCustomers;
-    
-    document.getElementById('salaries').value = record.expenses.salaries;
-    document.getElementById('serverCosts').value = record.expenses.serverCosts;
-    document.getElementById('marketing').value = record.expenses.marketing;
-    document.getElementById('salesCost').value = record.expenses.salesCost;
-    document.getElementById('software').value = record.expenses.software;
-    document.getElementById('office').value = record.expenses.office;
-    document.getElementById('support').value = record.expenses.support;
-    document.getElementById('otherExpenses').value = record.expenses.otherExpenses;
-    
-    // Gider detaylarını yükle
-    if (record.expenseDetails) {
-        expenseDetails = JSON.parse(JSON.stringify(record.expenseDetails));
-    }
-    
-    // Hesaplamaları güncelle
-    calculateAll();
-    
-    alert(`✅ ${formatMonthName(month)} ayının verileri yüklendi!`);
-}
-
-function updateSavedRecordsCount() {
-    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    const count = Object.keys(records).length;
-    document.getElementById('savedRecordsCount').textContent = `Kayıtlı ay sayısı: ${count}`;
-}
-
-function viewAllRecords() {
-    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    const tbody = document.getElementById('recordsTableBody');
-    tbody.innerHTML = '';
-    
-    if (Object.keys(records).length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #78909C;">Henüz kayıtlı ay bulunmuyor.</td></tr>';
-    } else {
-        // Ayları tarih sırasına göre sırala (en yeni en üstte)
-        const sortedMonths = Object.keys(records).sort((a, b) => new Date(b) - new Date(a));
-        
-        sortedMonths.forEach(month => {
-            const record = records[month];
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td>${formatMonthName(month)}</td>
-                <td>₺${record.metrics.mrr.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
-                <td>${record.metrics.totalCustomers}</td>
-                <td>₺${record.metrics.totalExpenses.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}</td>
-                <td style="color: ${record.metrics.profit >= 0 ? '#2E7D32' : '#C62828'}; font-weight: 600;">
-                    ₺${record.metrics.profit.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}
-                </td>
-                <td>
-                    <button class="load-btn" onclick="loadRecordFromModal('${month}')">Yükle</button>
-                    <button class="delete-btn" onclick="deleteRecord('${month}')">Sil</button>
-                </td>
-            `;
-            tbody.appendChild(row);
+    sortedMonths.forEach(month => {
+        const data = monthlyRecords[month];
+        summary.months.push({
+            month: formatMonthDisplay(month),
+            revenue: data.metrics.totalRevenue,
+            expenses: data.metrics.totalExpenses,
+            profit: data.metrics.netProfit,
+            mrr: data.metrics.mrr,
+            arr: data.metrics.arr,
+            customers: data.metrics.endingCustomers,
+            churnRate: data.metrics.churnRate,
+            ltvCacRatio: data.metrics.ltvCacRatio
         });
-    }
-    
-    document.getElementById('recordsModal').classList.add('active');
-}
-
-function closeRecordsModal() {
-    document.getElementById('recordsModal').classList.remove('active');
-}
-
-function loadRecordFromModal(month) {
-    document.getElementById('recordMonth').value = month;
-    closeRecordsModal();
-    loadMonthlyRecord();
-}
-
-function deleteRecord(month) {
-    if (!confirm(`${formatMonthName(month)} ayının kaydını silmek istediğinizden emin misiniz?`)) {
-        return;
-    }
-    
-    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    delete records[month];
-    localStorage.setItem('monthlyRecords', JSON.stringify(records));
-    
-    updateSavedRecordsCount();
-    calculateHistoricalPerformance();
-    viewAllRecords(); // Tabloyu güncelle
-}
-
-function formatMonthName(monthStr) {
-    // "2025-06" formatını "Haziran 2025" formatına çevir
-    const [year, month] = monthStr.split('-');
-    const months = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 
-                    'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-    return `${months[parseInt(month) - 1]} ${year}`;
-}
-
-// ==================== GEÇMİŞ PERFORMANS ANALİZİ ====================
-
-function calculateHistoricalPerformance() {
-    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    const recordsArray = Object.values(records);
-    
-    if (recordsArray.length === 0) {
-        // Kayıt yoksa sıfır göster
-        document.getElementById('totalRevenue').textContent = '₺0';
-        document.getElementById('totalRevenueUSD').textContent = '$0';
-        document.getElementById('revenuePeriod').textContent = '';
-        document.getElementById('totalExpense').textContent = '₺0';
-        document.getElementById('totalExpenseUSD').textContent = '$0';
-        document.getElementById('expensePeriod').textContent = '';
-        document.getElementById('totalProfit').textContent = '₺0';
-        document.getElementById('totalProfitUSD').textContent = '$0';
-        document.getElementById('profitPeriod').textContent = '';
-        document.getElementById('avgMRR').textContent = '₺0';
-        document.getElementById('avgMRRUSD').textContent = '$0';
-        document.getElementById('mrrGrowth').textContent = '';
-        document.getElementById('avgCustomers').textContent = '0';
-        document.getElementById('customerGrowth').textContent = '';
-        document.getElementById('avgGrowthRate').textContent = '0%';
-        return;
-    }
-    
-    // Toplam hesaplamaları
-    let totalRevenue = 0;
-    let totalExpense = 0;
-    let totalProfit = 0;
-    let totalCustomers = 0;
-    let avgUsdRate = 0;
-    
-    recordsArray.forEach(record => {
-        totalRevenue += record.metrics.mrr;
-        totalExpense += record.metrics.totalExpenses;
-        totalProfit += record.metrics.profit;
-        totalCustomers += record.metrics.totalCustomers;
-        avgUsdRate += record.usdRate;
     });
     
-    avgUsdRate = avgUsdRate / recordsArray.length;
-    const avgMRR = totalRevenue / recordsArray.length;
-    const avgCustomersPerMonth = totalCustomers / recordsArray.length;
+    // Ortalama ve toplam hesapla
+    const totals = summary.months.reduce((acc, m) => ({
+        revenue: acc.revenue + m.revenue,
+        profit: acc.profit + m.profit,
+        expenses: acc.expenses + m.expenses
+    }), { revenue: 0, profit: 0, expenses: 0 });
     
-    // UI güncelleme
-    document.getElementById('totalRevenue').textContent = `₺${totalRevenue.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('totalRevenueUSD').textContent = `$${(totalRevenue / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('revenuePeriod').textContent = `${recordsArray.length} ay toplamı`;
+    summary.averageRevenue = totals.revenue / summary.totalMonths;
+    summary.averageProfit = totals.profit / summary.totalMonths;
+    summary.totalRevenue = totals.revenue;
+    summary.totalProfit = totals.profit;
     
-    document.getElementById('totalExpense').textContent = `₺${totalExpense.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('totalExpenseUSD').textContent = `$${(totalExpense / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('expensePeriod').textContent = `${recordsArray.length} ay toplamı`;
+    // Son ay verileri
+    const lastMonth = summary.months[summary.months.length - 1];
+    summary.currentMRR = lastMonth.mrr;
+    summary.currentARR = lastMonth.arr;
+    summary.currentCustomers = lastMonth.customers;
     
-    document.getElementById('totalProfit').textContent = `₺${totalProfit.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('totalProfitUSD').textContent = `$${(totalProfit / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('profitPeriod').textContent = `${recordsArray.length} ay toplamı`;
-    
-    document.getElementById('avgMRR').textContent = `₺${avgMRR.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    document.getElementById('avgMRRUSD').textContent = `$${(avgMRR / avgUsdRate).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})}`;
-    
-    document.getElementById('avgCustomers').textContent = Math.round(avgCustomersPerMonth);
-    
-    // Büyüme oranı hesaplama (MoM - Month over Month)
-    if (recordsArray.length >= 2) {
-        const sortedRecords = recordsArray.sort((a, b) => new Date(a.month) - new Date(b.month));
-        
-        // MRR büyümesi
-        const firstMRR = sortedRecords[0].metrics.mrr;
-        const lastMRR = sortedRecords[sortedRecords.length - 1].metrics.mrr;
-        const mrrGrowth = firstMRR > 0 ? ((lastMRR - firstMRR) / firstMRR) * 100 : 0;
-        
-        const mrrGrowthEl = document.getElementById('mrrGrowth');
-        mrrGrowthEl.textContent = `${mrrGrowth >= 0 ? '↗' : '↘'} %${Math.abs(mrrGrowth).toFixed(1)} büyüme`;
-        mrrGrowthEl.className = `perf-growth ${mrrGrowth >= 0 ? 'positive' : 'negative'}`;
-        
-        // Müşteri büyümesi
-        const firstCustomers = sortedRecords[0].metrics.totalCustomers;
-        const lastCustomers = sortedRecords[sortedRecords.length - 1].metrics.totalCustomers;
-        const customerGrowth = firstCustomers > 0 ? ((lastCustomers - firstCustomers) / firstCustomers) * 100 : 0;
-        
-        const customerGrowthEl = document.getElementById('customerGrowth');
-        customerGrowthEl.textContent = `${customerGrowth >= 0 ? '↗' : '↘'} %${Math.abs(customerGrowth).toFixed(1)} büyüme`;
-        customerGrowthEl.className = `perf-growth ${customerGrowth >= 0 ? 'positive' : 'negative'}`;
-        
-        // Ortalama aylık büyüme oranı
-        const avgGrowthRate = mrrGrowth / (recordsArray.length - 1);
-        document.getElementById('avgGrowthRate').textContent = `${avgGrowthRate >= 0 ? '+' : ''}${avgGrowthRate.toFixed(1)}%`;
-    } else {
-        document.getElementById('mrrGrowth').textContent = '';
-        document.getElementById('customerGrowth').textContent = '';
-        document.getElementById('avgGrowthRate').textContent = 'Yetersiz veri';
-    }
-    
-    // Trend grafiklerini güncelle
-    updateTrendCharts(recordsArray);
+    return summary;
 }
 
-// ==================== HEDEF YÖNETİMİ ====================
+async function analyzeWithGemini(apiKey, data) {
+    const prompt = `Sen bir SaaS finansal danışmanısın. Aşağıdaki SaaS şirketinin ${data.totalMonths} aylık verilerini analiz et ve yatırımcı için kapsamlı bir değerlendirme yap:
 
-function saveGoals() {
-    const goals = {
-        mrr: parseFloat(document.getElementById('goalMRR').value) || 0,
-        customers: parseInt(document.getElementById('goalCustomers').value) || 0,
-        profit: parseFloat(document.getElementById('goalProfit').value) || 0,
-        date: document.getElementById('goalDate').value || ''
-    };
+${JSON.stringify(data, null, 2)}
+
+Lütfen aşağıdaki başlıklar altında analiz yap:
+1. Gelir Trendleri ve Büyüme Analizi
+2. Kar Marjı ve Maliyet Optimizasyonu Önerileri
+3. Müşteri Metrikleri (Churn, LTV/CAC) Değerlendirmesi
+4. Güçlü Yönler ve Riskler
+5. Yatırım Potansiyeli (1-10 arası puan)
+6. Önümüzdeki 12 Ay İçin Stratejik Öneriler
+
+Profesyonel, Türkçe ve detaylı bir analiz sun.`;
+
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            contents: [{
+                parts: [{
+                    text: prompt
+                }]
+            }]
+        })
+    });
     
-    if (goals.mrr === 0 && goals.customers === 0 && goals.profit === 0) {
-        alert('Lütfen en az bir hedef belirleyin!');
+    if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error?.message || 'API hatası oluştu');
+    }
+    
+    const result = await response.json();
+    return result.candidates[0].content.parts[0].text;
+}
+
+async function analyzeWithQwen(apiKey, data) {
+    const prompt = `Sen bir SaaS finansal danışmanısın. Aşağıdaki SaaS şirketinin ${data.totalMonths} aylık verilerini analiz et ve yatırımcı için kapsamlı bir değerlendirme yap:
+
+${JSON.stringify(data, null, 2)}
+
+Lütfen aşağıdaki başlıklar altında analiz yap:
+1. Gelir Trendleri ve Büyüme Analizi
+2. Kar Marjı ve Maliyet Optimizasyonu Önerileri
+3. Müşteri Metrikleri (Churn, LTV/CAC) Değerlendirmesi
+4. Güçlü Yönler ve Riskler
+5. Yatırım Potansiyeli (1-10 arası puan)
+6. Önümüzdeki 12 Ay İçin Stratejik Öneriler
+
+Profesyonel, Türkçe ve detaylı bir analiz sun.`;
+
+    const response = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+            model: 'qwen-plus',
+            messages: [{
+                role: 'user',
+                content: prompt
+            }]
+        })
+    });
+    
+    if (!response.ok) {
+        throw new Error('Qwen API hatası oluştu');
+    }
+    
+    const result = await response.json();
+    return result.choices[0].message.content;
+}
+
+function formatAIResponse(text) {
+    // Markdown-like formatlamayı HTML'e çevir
+    let formatted = text
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n\n/g, '</p><p>')
+        .replace(/\n/g, '<br>');
+    
+    // Başlıkları bul ve formatla
+    formatted = formatted.replace(/^(\d+)\.\s+(.+?)(<br>|<\/p>)/gm, '<h4>$1. $2</h4>');
+    
+    return `<div style="line-height: 1.8;">${formatted}</div>`;
+}
+
+// ==================== PANEL 5: INVESTOR SUMMARY ====================
+function generateInvestorSummary() {
+    if (Object.keys(monthlyRecords).length === 0) {
+        document.getElementById('investorSummary').innerHTML = '<p>Henüz veri bulunmuyor. Lütfen önce aylık verileri girin.</p>';
         return;
     }
     
-    localStorage.setItem('businessGoals', JSON.stringify(goals));
-    alert('✅ Hedefler kaydedildi!');
-    updateGoalTracking();
-}
-
-function loadGoals() {
-    const goals = JSON.parse(localStorage.getItem('businessGoals'));
-    if (goals) {
-        document.getElementById('goalMRR').value = goals.mrr;
-        document.getElementById('goalCustomers').value = goals.customers;
-        document.getElementById('goalProfit').value = goals.profit;
-        document.getElementById('goalDate').value = goals.date;
-    }
-}
-
-function updateGoalTracking() {
-    const goals = JSON.parse(localStorage.getItem('businessGoals'));
-    if (!goals || (goals.mrr === 0 && goals.customers === 0 && goals.profit === 0)) {
-        document.getElementById('goalTracking').style.display = 'none';
-        return;
-    }
+    const sortedMonths = Object.keys(monthlyRecords).sort();
+    const firstMonth = sortedMonths[0];
+    const lastMonth = sortedMonths[sortedMonths.length - 1];
     
-    document.getElementById('goalTracking').style.display = 'block';
+    const firstData = monthlyRecords[firstMonth];
+    const lastData = monthlyRecords[lastMonth];
     
-    // Mevcut değerleri al (en son kaydedilen aydan veya mevcut formdan)
-    const records = JSON.parse(localStorage.getItem('monthlyRecords')) || {};
-    const recordsArray = Object.values(records);
+    // Toplam hesaplamalar
+    const totalRevenue = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.totalRevenue, 0);
+    const totalProfit = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.netProfit, 0);
+    const avgMRR = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.mrr, 0) / sortedMonths.length;
     
-    let currentMRR, currentCustomers, currentProfit;
+    // Büyüme oranları
+    const revenueGrowth = ((lastData.metrics.totalRevenue - firstData.metrics.totalRevenue) / firstData.metrics.totalRevenue) * 100;
+    const customerGrowth = ((lastData.metrics.totalCustomers - firstData.metrics.totalCustomers) / firstData.metrics.totalCustomers) * 100;
+    const mrrGrowth = ((lastData.metrics.mrr - firstData.metrics.mrr) / firstData.metrics.mrr) * 100;
     
-    if (recordsArray.length > 0) {
-        // En son ayın verilerini kullan
-        const sortedRecords = recordsArray.sort((a, b) => new Date(b.month) - new Date(a.month));
-        const latestRecord = sortedRecords[0];
-        currentMRR = latestRecord.metrics.mrr;
-        currentCustomers = latestRecord.metrics.totalCustomers;
-        currentProfit = latestRecord.metrics.profit;
-    } else {
-        // Kayıt yoksa mevcut form verilerini kullan
-        const metrics = collectCalculatedMetrics();
-        currentMRR = metrics.mrr;
-        currentCustomers = metrics.totalCustomers;
-        currentProfit = metrics.profit;
-    }
+    // Ortalama metrikler
+    const avgChurn = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.churnRate, 0) / sortedMonths.length;
+    const avgLtvCac = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.ltvCacRatio, 0) / sortedMonths.length;
+    const avgRetention = 100 - avgChurn;
+    const avgCAC = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.cac, 0) / sortedMonths.length;
+    const avgLTV = sortedMonths.reduce((sum, month) => sum + monthlyRecords[month].metrics.ltv, 0) / sortedMonths.length;
     
-    // MRR Hedefi
-    if (goals.mrr > 0) {
-        updateGoalProgress('mrr', currentMRR, goals.mrr, '₺', recordsArray, goals.date);
-    }
-    
-    // Müşteri Hedefi
-    if (goals.customers > 0) {
-        updateGoalProgress('customers', currentCustomers, goals.customers, '', recordsArray, goals.date);
-    }
-    
-    // Kar Hedefi
-    if (goals.profit > 0) {
-        updateGoalProgress('profit', currentProfit, goals.profit, '₺', recordsArray, goals.date);
-    }
-}
-
-function updateGoalProgress(type, current, target, currency, records, targetDate) {
-    const percentage = Math.min((current / target) * 100, 100);
-    
-    // Display güncelleme
-    document.getElementById(`current${type.charAt(0).toUpperCase() + type.slice(1)}Display`).textContent = 
-        `${currency}${currency ? current.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0}) : current}`;
-    document.getElementById(`target${type.charAt(0).toUpperCase() + type.slice(1)}Display`).textContent = 
-        `${currency}${currency ? target.toLocaleString('tr-TR', {minimumFractionDigits: 0, maximumFractionDigits: 0}) : target}`;
-    
-    // Progress bar
-    const progressBar = document.getElementById(`${type}Progress`);
-    progressBar.style.width = `${percentage}%`;
-    
-    // Yüzde
-    document.getElementById(`${type}Percentage`).textContent = `${percentage.toFixed(1)}%`;
-    
-    // Projeksiyon hesaplama
-    if (records.length >= 2 && targetDate) {
-        const projection = calculateProjection(records, type, current, target, targetDate);
-        document.getElementById(`${type}Projection`).textContent = projection;
-    } else {
-        document.getElementById(`${type}Projection`).textContent = '';
-    }
-}
-
-function calculateProjection(records, metricType, current, target, targetDate) {
-    // Son 3 ayın büyüme oranını hesapla
-    const sortedRecords = records.sort((a, b) => new Date(a.month) - new Date(b.month));
-    
-    if (sortedRecords.length < 2) {
-        return 'Projeksiyon için yetersiz veri';
-    }
-    
-    // Ortalama aylık büyüme
-    let totalGrowth = 0;
-    let growthCount = 0;
-    
-    for (let i = 1; i < sortedRecords.length; i++) {
-        const prev = sortedRecords[i - 1].metrics[metricType === 'customers' ? 'totalCustomers' : metricType];
-        const curr = sortedRecords[i].metrics[metricType === 'customers' ? 'totalCustomers' : metricType];
-        
-        if (prev > 0) {
-            const growth = ((curr - prev) / prev) * 100;
-            totalGrowth += growth;
-            growthCount++;
+    // Başa baş analizi (kaç ayda kar etmeye başladı)
+    let breakEvenMonth = null;
+    let cumulativeProfit = 0;
+    sortedMonths.forEach((month, index) => {
+        cumulativeProfit += monthlyRecords[month].metrics.netProfit;
+        if (cumulativeProfit > 0 && !breakEvenMonth) {
+            breakEvenMonth = index + 1;
         }
-    }
+    });
     
-    const avgMonthlyGrowth = growthCount > 0 ? totalGrowth / growthCount : 0;
+    const html = `
+        <div class="summary-section executive-summary">
+            <h3>EXECUTIVE SUMMARY</h3>
+            <p class="summary-intro">Bu rapor, ${sortedMonths.length} aylık performans verilerine dayalı kapsamlı bir finansal analiz sunmaktadır.</p>
+            <div class="summary-stats">
+                <div class="stat-box">
+                    <div class="label">Analiz Dönemi</div>
+                    <div class="value">${sortedMonths.length}</div>
+                    <div class="subvalue">Ay</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Toplam Gelir</div>
+                    <div class="value">${formatCurrency(totalRevenue)}</div>
+                    <div class="subvalue">$${formatNumber(totalRevenue / lastData.usdtry)}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Toplam Net Kâr</div>
+                    <div class="value">${formatCurrency(totalProfit)}</div>
+                    <div class="subvalue">${totalProfit > 0 ? 'Pozitif' : 'Negatif'}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Ortalama MRR</div>
+                    <div class="value">${formatCurrency(avgMRR)}</div>
+                    <div class="subvalue">Aylık Yinelenen</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section">
+            <h3>FINANCIAL HIGHLIGHTS</h3>
+            <div class="highlight-row">
+                <div class="highlight-item">
+                    <span class="highlight-label">Toplam Gelir</span>
+                    <span class="highlight-value">${formatCurrency(totalRevenue)}</span>
+                    <span class="highlight-sub">$${formatNumber(totalRevenue / lastData.usdtry)}</span>
+                </div>
+                <div class="highlight-item">
+                    <span class="highlight-label">Net Kâr</span>
+                    <span class="highlight-value" style="color: ${totalProfit > 0 ? '#2E7D32' : '#C62828'}">${formatCurrency(totalProfit)}</span>
+                    <span class="highlight-sub">Kar Marjı: ${formatNumber((totalProfit / totalRevenue) * 100)}%</span>
+                </div>
+                <div class="highlight-item">
+                    <span class="highlight-label">Mevcut ARR</span>
+                    <span class="highlight-value">${formatCurrency(lastData.metrics.arr)}</span>
+                    <span class="highlight-sub">MRR: ${formatCurrency(avgMRR)}</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section">
+            <h3>GROWTH METRICS</h3>
+            <div class="summary-stats">
+                <div class="stat-box">
+                    <div class="label">Gelir Büyümesi</div>
+                    <div class="value">${formatNumber(revenueGrowth)}%</div>
+                    <div class="subvalue">${formatMonthDisplay(firstMonth)} → ${formatMonthDisplay(lastMonth)}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Müşteri Büyümesi</div>
+                    <div class="value">${formatNumber(customerGrowth)}%</div>
+                    <div class="subvalue">${firstData.metrics.totalCustomers} → ${lastData.metrics.totalCustomers} müşteri</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">MRR Büyümesi</div>
+                    <div class="value">${formatNumber(mrrGrowth)}%</div>
+                    <div class="subvalue">Aylık bazda</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Mevcut ARR</div>
+                    <div class="value">${formatCurrency(lastData.metrics.arr)}</div>
+                    <div class="subvalue">$${formatNumber(lastData.metrics.arr / lastData.usdtry)}</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section">
+            <h3>UNIT ECONOMICS & HEALTH METRICS</h3>
+            <div class="summary-stats">
+                <div class="stat-box">
+                    <div class="label">Ortalama Churn Rate</div>
+                    <div class="value">${formatNumber(avgChurn)}%</div>
+                    <div class="subvalue">${avgChurn < 5 ? 'Mükemmel' : avgChurn < 10 ? 'İyi' : 'İyileştirme Gerekli'}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Retention Rate</div>
+                    <div class="value">${formatNumber(avgRetention)}%</div>
+                    <div class="subvalue">Müşteri elde tutma</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Ortalama CAC</div>
+                    <div class="value">${formatCurrency(avgCAC)}</div>
+                    <div class="subvalue">Müşteri edinme maliyeti</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Ortalama LTV</div>
+                    <div class="value">${formatCurrency(avgLTV)}</div>
+                    <div class="subvalue">Müşteri yaşam boyu değeri</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Ortalama LTV/CAC</div>
+                    <div class="value">${formatNumber(avgLtvCac)}</div>
+                    <div class="subvalue">${avgLtvCac >= 3 ? 'Sağlıklı Oran' : 'Optimizasyon Gerekli'}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Kar Marjı</div>
+                    <div class="value">${formatNumber((totalProfit / totalRevenue) * 100)}%</div>
+                    <div class="subvalue">${(totalProfit / totalRevenue) > 0.2 ? 'Sağlıklı Marj' : 'İyileştirme Gerekli'}</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">ARPU</div>
+                    <div class="value">${formatCurrency(lastData.metrics.arpu)}</div>
+                    <div class="subvalue">Müşteri başı gelir</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Başa Baş Noktası</div>
+                    <div class="value">${breakEvenMonth ? breakEvenMonth + ' ay' : 'Henüz ulaşılmadı'}</div>
+                    <div class="subvalue">${breakEvenMonth ? 'Karlı Operasyon' : 'Break-even Bekleniyor'}</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section">
+            <h3>REVENUE BREAKDOWN</h3>
+            <div class="summary-stats">
+                <div class="stat-box">
+                    <div class="label">Paket 1 Geliri</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].package1Users * monthlyRecords[m].package1Price), 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].package1Users * monthlyRecords[m].package1Price), 0) / totalRevenue) * 100)}% Toplam Gelir</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Paket 2 Geliri</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].package2Users * monthlyRecords[m].package2Price), 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].package2Users * monthlyRecords[m].package2Price), 0) / totalRevenue) * 100)}% Toplam Gelir</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Paket 3 Geliri</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].package3Users * monthlyRecords[m].package3Price), 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].package3Users * monthlyRecords[m].package3Price), 0) / totalRevenue) * 100)}% Toplam Gelir</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">On-Premise Geliri</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].onpremiseUsers * monthlyRecords[m].onpremisePrice), 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + (monthlyRecords[m].onpremiseUsers * monthlyRecords[m].onpremisePrice), 0) / totalRevenue) * 100)}% Toplam Gelir</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section">
+            <h3>EXPENSE ANALYSIS</h3>
+            <div class="summary-stats">
+                <div class="stat-box">
+                    <div class="label">Personel Maliyeti</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].salaries, 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].salaries, 0) / sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].metrics.totalExpenses, 0)) * 100)}% Gider</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Altyapı & Teknoloji</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].serverCosts + monthlyRecords[m].software, 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].serverCosts + monthlyRecords[m].software, 0) / sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].metrics.totalExpenses, 0)) * 100)}% Gider</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Pazarlama & Satış</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].marketing + monthlyRecords[m].salesCost, 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].marketing + monthlyRecords[m].salesCost, 0) / sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].metrics.totalExpenses, 0)) * 100)}% Gider</div>
+                </div>
+                <div class="stat-box">
+                    <div class="label">Operasyonel Gider</div>
+                    <div class="value">${formatCurrency(sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].office + monthlyRecords[m].support + monthlyRecords[m].otherExpenses, 0))}</div>
+                    <div class="subvalue">${formatNumber((sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].office + monthlyRecords[m].support + monthlyRecords[m].otherExpenses, 0) / sortedMonths.reduce((sum, m) => sum + monthlyRecords[m].metrics.totalExpenses, 0)) * 100)}% Gider</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section investment-thesis">
+            <h3>INVESTMENT THESIS</h3>
+            <div class="thesis-grid">
+                <div class="thesis-item ${revenueGrowth > 20 ? 'positive' : ''}">
+                    <h4>Güçlü Büyüme Momentumu</h4>
+                    <p>Son ${sortedMonths.length} ayda ${formatNumber(revenueGrowth)}% gelir artışı. Sürdürülebilir büyüme trendi gözlemleniyor.</p>
+                </div>
+                <div class="thesis-item ${avgLtvCac >= 3 ? 'positive' : 'warning'}">
+                    <h4>Sağlıklı Unit Economics</h4>
+                    <p>LTV/CAC oranı ${formatNumber(avgLtvCac)}x seviyesinde. Müşteri kazanım maliyetleri sürdürülebilir.</p>
+                </div>
+                <div class="thesis-item ${avgChurn < 10 ? 'positive' : 'warning'}">
+                    <h4>Düşük Churn Oranı</h4>
+                    <p>Ortalama ${formatNumber(avgChurn)}% churn rate, müşteri memnuniyeti ve ürün-pazar uyumu göstergesi.</p>
+                </div>
+                <div class="thesis-item ${totalProfit > 0 ? 'positive' : 'warning'}">
+                    <h4>Karlılık Profili</h4>
+                    <p>${formatNumber((totalProfit / totalRevenue) * 100)}% net kar marjı ile ${totalProfit > 0 ? 'karlı operasyon' : 'başa baş noktasına yaklaşım'}.</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="summary-section key-risks">
+            <h3>KEY CONSIDERATIONS</h3>
+            <div class="risk-list">
+                ${avgChurn > 10 ? '<div class="risk-item warning"><strong>Müşteri Elde Tutma:</strong> Churn oranının optimize edilmesi için stratejik müşteri başarı programı önerilir.</div>' : ''}
+                ${avgLtvCac < 3 ? '<div class="risk-item warning"><strong>Unit Economics:</strong> LTV/CAC dengesinin iyileştirilmesi nakit akışını optimize edecektir.</div>' : ''}
+                ${mrrGrowth < 10 ? '<div class="risk-item warning"><strong>Büyüme İvmesi:</strong> Satış ve pazarlama yatırımlarının artırılması daha hızlı ölçeklenmye olanak sağlayacaktır.</div>' : ''}
+                ${!breakEvenMonth ? '<div class="risk-item warning"><strong>Profitabilite:</strong> Operasyonel verimlilik artırılarak başa baş noktasına ulaşılması önceliklendirilmelidir.</div>' : ''}
+                ${avgCAC > avgLTV ? '<div class="risk-item critical"><strong>Kritik Uyarı:</strong> CAC > LTV durumu acil fiyatlandırma veya maliyet optimizasyonu gerektirir.</div>' : ''}
+                ${revenueGrowth > 20 && avgChurn < 10 && avgLtvCac >= 3 && totalProfit > 0 ? '<div class="risk-item positive"><strong>Güçlü Pozisyon:</strong> Tüm temel metrikler sağlıklı seviyede, yüksek ölçekleme potansiyeli mevcut.</div>' : ''}
+            </div>
+        </div>
+    `;
     
-    // Hedefe kaç ay kaldı
-    const today = new Date();
-    const goalDate = new Date(targetDate);
-    const monthsRemaining = Math.max(0, (goalDate.getFullYear() - today.getFullYear()) * 12 + (goalDate.getMonth() - today.getMonth()));
-    
-    if (monthsRemaining === 0) {
-        return 'Hedef tarihi geçti';
-    }
-    
-    // Bu büyüme oranıyla hedefe ulaşır mıyız?
-    let projected = current;
-    for (let i = 0; i < monthsRemaining; i++) {
-        projected = projected * (1 + avgMonthlyGrowth / 100);
-    }
-    
-    if (projected >= target) {
-        return `✅ ${monthsRemaining} ayda hedefe ulaşabilirsiniz`;
-    } else {
-        const neededGrowth = Math.pow(target / current, 1 / monthsRemaining) - 1;
-        return `⚠️ Aylık %${(neededGrowth * 100).toFixed(1)} büyüme gerekiyor`;
-    }
+    document.getElementById('investorSummary').innerHTML = html;
 }
 
-// ==================== TREND GRAFİKLERİ ====================
+function exportInvestorDeck() {
+    alert('PDF export özelliği yakında eklenecek!');
+    // TODO: jsPDF veya benzeri kütüphane ile PDF oluşturma
+}
 
-let revenueTrendChart, customerTrendChart, profitTrendChart;
+// ==================== UTILITY FUNCTIONS ====================
+function formatCurrency(value) {
+    return new Intl.NumberFormat('tr-TR', {
+        style: 'currency',
+        currency: 'TRY',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0
+    }).format(value);
+}
 
-function updateTrendCharts(recordsArray) {
-    if (recordsArray.length === 0) {
-        return;
-    }
-    
-    // Tarihe göre sırala
-    const sorted = recordsArray.sort((a, b) => new Date(a.month) - new Date(b.month));
-    
-    const labels = sorted.map(r => formatMonthName(r.month));
-    const revenueData = sorted.map(r => r.metrics.mrr);
-    const customerData = sorted.map(r => r.metrics.totalCustomers);
-    const expenseData = sorted.map(r => r.metrics.totalExpenses);
-    const profitData = sorted.map(r => r.metrics.profit);
-    
-    // Gelir Trendi
-    const revenueCtx = document.getElementById('revenueTrendChart');
-    if (revenueCtx) {
-        if (revenueTrendChart) revenueTrendChart.destroy();
-        revenueTrendChart = new Chart(revenueCtx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: 'MRR',
-                    data: revenueData,
-                    borderColor: '#26A69A',
-                    backgroundColor: 'rgba(38, 166, 154, 0.1)',
-                    tension: 0.4,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            label: (context) => `₺${context.parsed.y.toLocaleString('tr-TR')}`
-                        }
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: (value) => `₺${value.toLocaleString('tr-TR')}`
-                        }
-                    }
-                }
-            }
-        });
-    }
-    
-    // Müşteri Trendi
-    const customerCtx = document.getElementById('customerTrendChart');
-    if (customerCtx) {
-        if (customerTrendChart) customerTrendChart.destroy();
-        customerTrendChart = new Chart(customerCtx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: 'Müşteri Sayısı',
-                    data: customerData,
-                    borderColor: '#7C4DFF',
-                    backgroundColor: 'rgba(124, 77, 255, 0.1)',
-                    tension: 0.4,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                plugins: {
-                    legend: { display: false }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            stepSize: 1
-                        }
-                    }
-                }
-            }
-        });
-    }
-    
-    // Gelir vs Gider vs Kar Trendi
-    const profitCtx = document.getElementById('profitTrendChart');
-    if (profitCtx) {
-        if (profitTrendChart) profitTrendChart.destroy();
-        profitTrendChart = new Chart(profitCtx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [
-                    {
-                        label: 'Gelir',
-                        data: revenueData,
-                        borderColor: '#26A69A',
-                        backgroundColor: 'rgba(38, 166, 154, 0.1)',
-                        tension: 0.4,
-                        fill: false
-                    },
-                    {
-                        label: 'Gider',
-                        data: expenseData,
-                        borderColor: '#EF5350',
-                        backgroundColor: 'rgba(239, 83, 80, 0.1)',
-                        tension: 0.4,
-                        fill: false
-                    },
-                    {
-                        label: 'Kar',
-                        data: profitData,
-                        borderColor: '#FFC107',
-                        backgroundColor: 'rgba(255, 193, 7, 0.1)',
-                        tension: 0.4,
-                        fill: false
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: true,
-                plugins: {
-                    legend: {
-                        display: true,
-                        position: 'top'
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: (context) => `${context.dataset.label}: ₺${context.parsed.y.toLocaleString('tr-TR')}`
-                        }
-                    }
-                },
-                scales: {
-                    y: {
-                        ticks: {
-                            callback: (value) => `₺${value.toLocaleString('tr-TR')}`
-                        }
-                    }
-                }
-            }
-        });
-    }
+function formatNumber(value) {
+    return new Intl.NumberFormat('tr-TR', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2
+    }).format(value);
 }

@@ -8,640 +8,236 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <img src="1.png" alt="Logo" class="logo">
-            <h1>MVP Factory Business Analytics</h1>
-        </div>
-
-        <!-- AYLIK KAYIT YÖNETİMİ -->
-        <div class="monthly-management">
-            <div class="management-header">
-                <h2>📅 Aylık Kayıt Yönetimi</h2>
-                <div class="management-controls">
-                    <input type="month" id="recordMonth" class="month-input">
-                    <button onclick="saveMonthlyRecord()" class="save-record-btn">💾 Bu Ayı Kaydet</button>
-                    <button onclick="loadMonthlyRecord()" class="load-record-btn">📂 Kayıt Yükle</button>
+    <div class="app-container">
+        <!-- HEADER -->
+        <header class="app-header">
+            <div class="header-content">
+                <img src="1.png" alt="Logo" class="logo">
+                <h1>MVP Factory Business Analytics</h1>
+            </div>
+            <div class="progress-tracker">
+                <div class="progress-step active" data-step="1">
+                    <div class="step-circle">1</div>
+                    <span>Veri Girişi</span>
+                </div>
+                <div class="progress-line"></div>
+                <div class="progress-step" data-step="2">
+                    <div class="step-circle">2</div>
+                    <span>Metrikler</span>
+                </div>
+                <div class="progress-line"></div>
+                <div class="progress-step" data-step="3">
+                    <div class="step-circle">3</div>
+                    <span>Hedefler</span>
+                </div>
+                <div class="progress-line"></div>
+                <div class="progress-step" data-step="4">
+                    <div class="step-circle">4</div>
+                    <span>AI Analiz</span>
+                </div>
+                <div class="progress-line"></div>
+                <div class="progress-step" data-step="5">
+                    <div class="step-circle">5</div>
+                    <span>Yatırımcı Özeti</span>
                 </div>
             </div>
-            <div class="saved-records-info">
-                <span id="savedRecordsCount">Kayıtlı ay sayısı: 0</span>
-                <button onclick="viewAllRecords()" class="view-all-btn">Tüm Kayıtları Gör</button>
-            </div>
-        </div>
-        
-        <div class="calculator">
-            <div class="input-sections-wrapper">
-                <!-- GELİR BÖLÜMÜ -->
-                <section class="section revenue-section">
-                    <h2>Gelirler</h2>
-                
-                <div class="input-group currency-rate">
-                    <label for="usdRate">Dolar Kuru (₺):</label>
-                    <input type="number" id="usdRate" min="0" step="0.01" value="34.50">
-                </div>
+        </header>
 
-                <h3>Paket 1</h3>
-                <div class="package-row">
-                    <div class="input-group">
-                        <label for="package1Users">Müşteri Sayısı:</label>
-                        <input type="number" id="package1Users" min="0" value="10">
-                    </div>
-                    <div class="input-group">
-                        <label for="package1Price">Fiyat (₺):</label>
-                        <input type="number" id="package1Price" min="0" value="7">
-                    </div>
-                </div>
-
-                <h3>Paket 2</h3>
-                <div class="package-row">
-                    <div class="input-group">
-                        <label for="package2Users">Müşteri Sayısı:</label>
-                        <input type="number" id="package2Users" min="0" value="7">
-                    </div>
-                    <div class="input-group">
-                        <label for="package2Price">Fiyat (₺):</label>
-                        <input type="number" id="package2Price" min="0" value="12">
-                    </div>
-                </div>
-
-                <h3>Paket 3</h3>
-                <div class="package-row">
-                    <div class="input-group">
-                        <label for="package3Users">Müşteri Sayısı:</label>
-                        <input type="number" id="package3Users" min="0" value="6">
-                    </div>
-                    <div class="input-group">
-                        <label for="package3Price">Fiyat (₺):</label>
-                        <input type="number" id="package3Price" min="0" value="25">
-                    </div>
-                </div>
-
-                <h3>On-Premise Satışlar</h3>
-                <div class="package-row">
-                    <div class="input-group">
-                        <label for="onPremiseUsers">Müşteri Sayısı:</label>
-                        <input type="number" id="onPremiseUsers" min="0" value="0">
-                    </div>
-                    <div class="input-group">
-                        <label for="onPremisePrice">Fiyat (₺):</label>
-                        <input type="number" id="onPremisePrice" min="0" value="0">
-                    </div>
-                </div>
-
-                <div class="input-group">
-                    <label for="newUsers">Yeni Müşteri Sayısı (Aylık):</label>
-                    <input type="number" id="newUsers" min="0" value="5">
-                </div>
-
-                <div class="input-group">
-                    <label for="churnedUsers">Ayrılan Müşteri Sayısı (Aylık):</label>
-                    <input type="number" id="churnedUsers" min="0" value="1">
-                </div>
-
-                <div class="input-group">
-                    <label for="setupFees">İlk Kurulum Ücretleri (₺):</label>
-                    <input type="number" id="setupFees" min="0" value="0">
-                </div>
-
-                <div class="input-group">
-                    <label for="additionalRevenue">Diğer Gelirler (₺):</label>
-                    <input type="number" id="additionalRevenue" min="0" value="0">
-                </div>
-
-                <div class="result-box revenue-box">
-                    <h3>
-                        <span id="totalRevenue">₺0</span>
-                        <span class="usd-value" id="totalRevenueUSD">$0</span>
-                    </h3>
-                    <p>Toplam Aylık Gelir</p>
-                    <p class="sub-info">Yıllık Tahmini: <span id="annualRevenue">₺0</span> <span class="usd-small" id="annualRevenueUSD">($0)</span></p>
-                </div>
-            </section>
-
-            <!-- GİDER BÖLÜMÜ -->
-            <section class="section expense-section">
-                <h2>Giderler</h2>
-
-                <div class="input-group expense-item">
-                    <label for="salaries">Maaşlar ve Personel Giderleri (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="salaries" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('salaries')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="serverCosts">Sunucu ve Hosting Maliyetleri (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="serverCosts" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('serverCosts')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="marketing">Pazarlama ve Reklam (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="marketing" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('marketing')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="salesCost">Satış Giderleri (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="salesCost" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('salesCost')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="software">Yazılım ve Lisans Giderleri (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="software" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('software')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="office">Ofis ve İşletme Giderleri (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="office" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('office')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="support">Müşteri Desteği (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="support" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('support')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="input-group expense-item">
-                    <label for="otherExpenses">Diğer Giderler (₺):</label>
-                    <div class="input-with-button">
-                        <input type="number" id="otherExpenses" min="0" value="0">
-                        <button type="button" class="detail-btn" onclick="openExpenseDetail('otherExpenses')">Detay</button>
-                    </div>
-                </div>
-
-                <div class="result-box expense-box">
-                    <h3>
-                        <span id="totalExpenses">₺0</span>
-                        <span class="usd-value" id="totalExpensesUSD">$0</span>
-                    </h3>
-                    <p>Toplam Aylık Gider</p>
-                    <p class="sub-info">Yıllık Tahmini: <span id="annualExpenses">₺0</span> <span class="usd-small" id="annualExpensesUSD">($0)</span></p>
-                </div>
-            </section>
-            </div>
+        <!-- WORKFLOW PANELS (Horizontal Scroll) -->
+        <div class="workflow-container" id="workflowContainer">
             
-            <!-- SONUÇ BÖLÜMÜ -->
-            <section class="section result-section">
-                <h2>Finansal Özet</h2>
+            <!-- PANEL 1: VERİ GİRİŞİ -->
+            <div class="workflow-panel active" id="panel1">
+                <div class="panel-header">
+                    <h2>VERİ GİRİŞİ</h2>
+                    <p>Kayıtlı tarih aralığınızı belirleyin ve aylık verilerinizi girin</p>
+                </div>
                 
-                <div class="metrics">
-                    <div class="metric-card">
-                        <h3>Aylık Net Kar/Zarar</h3>
-                        <p class="big-number" id="monthlyProfit">₺0</p>
-                        <p class="usd-metric" id="monthlyProfitUSD">$0</p>
+                <div class="panel-content">
+                    <!-- Tarih Aralığı Seçimi -->
+                    <div class="date-range-section">
+                        <h3>Tarih Aralığı</h3>
+                        <div class="date-inputs">
+                            <div class="input-group">
+                                <label for="startMonth">Başlangıç Ayı:</label>
+                                <input type="month" id="startMonth">
+                            </div>
+                            <div class="input-group">
+                                <label for="endMonth">Bitiş Ayı:</label>
+                                <input type="month" id="endMonth">
+                            </div>
+                            <button onclick="generateMonthlyInputs()" class="btn-primary">Ay Listesini Oluştur</button>
+                        </div>
                     </div>
 
-                    <div class="metric-card">
-                        <h3>Yıllık Net Kar/Zarar</h3>
-                        <p class="big-number" id="annualProfit">₺0</p>
-                        <p class="usd-metric" id="annualProfitUSD">$0</p>
-                    </div>
+                    <!-- Aylık Veri Girişi Tablosu -->
+                    <div class="monthly-data-section" id="monthlyDataSection" style="display: none;">
+                        <h3>Aylık Veri Girişi</h3>
+                        <div class="month-tabs" id="monthTabs"></div>
+                        
+                        <div class="month-form-container" id="monthFormContainer">
+                            <!-- Dinamik olarak oluşturulacak -->
+                        </div>
 
-                    <div class="metric-card">
-                        <h3>Kâr Marjı</h3>
-                        <p class="big-number" id="profitMargin">0%</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>MRR (Aylık Tekrarlayan Gelir)</h3>
-                        <p class="big-number" id="mrr">₺0</p>
-                        <p class="usd-metric" id="mrrUSD">$0</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>ARR (Yıllık Tekrarlayan Gelir)</h3>
-                        <p class="big-number" id="arr">₺0</p>
-                        <p class="usd-metric" id="arrUSD">$0</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>Başa Baş Noktası</h3>
-                        <p class="big-number" id="breakeven">0 ay</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>ARPU (Müşteri Başı Gelir)</h3>
-                        <p class="big-number" id="arpu">₺0</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>Churn Rate (Kayıp Oranı)</h3>
-                        <p class="big-number" id="churnRate">0%</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>Retention Rate (Elde Tutma)</h3>
-                        <p class="big-number" id="retentionRate">0%</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>CAC (Müşteri Edinme Maliyeti)</h3>
-                        <p class="big-number" id="cac">₺0</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>LTV (Müşteri Yaşam Boyu Değeri)</h3>
-                        <p class="big-number" id="ltv">₺0</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>LTV/CAC Oranı</h3>
-                        <p class="big-number" id="ltvCacRatio">0.0x</p>
-                    </div>
-
-                    <div class="metric-card">
-                        <h3>Payback Period (Geri Ödeme)</h3>
-                        <p class="big-number" id="paybackPeriod">0 ay</p>
+                        <div class="form-actions">
+                            <button onclick="saveAllMonthlyData()" class="btn-primary">Tüm Verileri Kaydet</button>
+                            <button onclick="goToPanel(2)" class="btn-next">Metriklere Geç →</button>
+                        </div>
                     </div>
                 </div>
-            </section>
-
-            <!-- GRAFİK BÖLÜMÜ -->
-            <section class="section charts-section">
-                <h2>Görsel Analizler</h2>
-                
-                <div class="charts-grid">
-                    <div class="chart-container">
-                        <h3>Gelir vs Gider</h3>
-                        <canvas id="revenueExpenseChart"></canvas>
-                    </div>
-
-                    <div class="chart-container">
-                        <h3>Paket Bazında Gelir Dağılımı</h3>
-                        <canvas id="packageDistributionChart"></canvas>
-                    </div>
-
-                    <div class="chart-container full-width">
-                        <h3>12 Aylık Gelir Projeksiyonu</h3>
-                        <canvas id="projectionChart"></canvas>
-                    </div>
-                </div>
-            </section>
-
-            <button class="calculate-btn" id="calculateBtn">Hesapla</button>
-            <button class="reset-btn" id="resetBtn">Sıfırla</button>
-            <button class="ai-analysis-btn" id="aiAnalysisBtn">AI Finansal Analiz</button>
-            <button class="info-btn" id="metricsInfoBtn">Metrikler Hakkında Bilgi</button>
-        </div>
-    </div>
-
-    <!-- AI Analiz Modal -->
-    <div class="modal-overlay" id="aiAnalysisModal">
-        <div class="modal-content ai-modal">
-            <div class="modal-header">
-                <h2>AI Finansal Analiz</h2>
-                <button class="modal-close" id="closeAiModal">&times;</button>
             </div>
-            <div class="modal-body">
-                <div class="api-config" id="apiConfigSection">
-                    <h3>AI Provider Seçimi</h3>
-                    <div class="input-group">
-                        <label for="aiProvider">AI Servisi:</label>
-                        <select id="aiProvider" onchange="toggleApiFields()">
-                            <option value="gemini">Google Gemini (Ücretsiz)</option>
-                            <option value="qwen">Alibaba Qwen</option>
+
+            <!-- PANEL 2: AYLIK METRİKLER -->
+            <div class="workflow-panel" id="panel2">
+                <div class="panel-header">
+                    <h2>METRİKLER & PERFORMANS</h2>
+                    <p>Otomatik hesaplanan finansal metrikleriniz</p>
+                </div>
+                
+                <div class="panel-content">
+                    <div class="metrics-month-selector">
+                        <label>Ay Seç:</label>
+                        <select id="metricsMonthSelect" onchange="displayMonthMetrics()">
+                            <option value="all">Tüm Aylar Özeti</option>
                         </select>
                     </div>
-                    
-                    <!-- Gemini API Alanları -->
-                    <div id="geminiFields">
-                        <div class="input-group">
-                            <label for="geminiApiKey">Google Gemini API Key:</label>
-                            <div style="display: flex; gap: 10px; align-items: center;">
-                                <input type="password" id="geminiApiKey" placeholder="AIza..." style="flex: 1;">
-                                <button onclick="testApiConnection('gemini')" class="test-btn" title="API bağlantısını test et">Test</button>
-                            </div>
-                        </div>
-                        <p class="api-note">
-                            <strong>Ücretsiz API Key Alma:</strong><br>
-                            1. <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a>'ya gidin<br>
-                            2. "Create API Key" butonuna tıklayın<br>
-                            3. API Key'i kopyalayın (AIza ile başlar)<br>
-                            Model: <strong>Gemini 1.5 Flash</strong> - Ücretsiz: 15 istek/dakika, 1M token/gün<br>
-                            <br>
-                            <strong style="color: #F44336;">⚠️ ÖNEMLİ:</strong> API key oluştururken <strong>"API restrictions"</strong> bölümünde hiçbir kısıtlama seçmeyin! (None/Unrestricted olmalı)
-                        </p>
-                        <div id="geminiTestResult"></div>
+
+                    <div id="metricsDisplay">
+                        <!-- Dinamik metrikler -->
                     </div>
-                    
-                    <!-- Qwen API Alanları -->
-                    <div id="qwenFields" style="display: none;">
-                        <div class="input-group">
-                            <label for="qwenApiKey">Qwen API Key:</label>
-                            <div style="display: flex; gap: 10px; align-items: center;">
-                                <input type="password" id="qwenApiKey" placeholder="sk-..." style="flex: 1;">
-                                <button onclick="testApiConnection('qwen')" class="test-btn" title="API bağlantısını test et">Test</button>
-                            </div>
+
+                    <div class="charts-section">
+                        <div class="chart-box">
+                            <h4>Aylık Gelir Trendi</h4>
+                            <canvas id="revenueTrendChart"></canvas>
                         </div>
-                        <div class="input-group">
-                            <label for="qwenEndpoint">API Endpoint:</label>
-                            <input type="text" id="qwenEndpoint" value="https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation">
+                        <div class="chart-box">
+                            <h4>Gelir vs Gider</h4>
+                            <canvas id="revenueExpenseChart"></canvas>
                         </div>
-                        <p class="api-note">Not: Qwen API key'inizi Alibaba Cloud Dashboard'dan alabilirsiniz.</p>
-                        <div id="qwenTestResult"></div>
                     </div>
+
+                    <div class="form-actions">
+                        <button onclick="goToPanel(1)" class="btn-back">← Geri</button>
+                        <button onclick="goToPanel(3)" class="btn-next">Hedeflere Geç →</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 3: HEDEFLER -->
+            <div class="workflow-panel" id="panel3">
+                <div class="panel-header">
+                    <h2>HEDEFLER & PROJEKSİYONLAR</h2>
+                    <p>İş hedeflerinizi belirleyin ve ilerlemenizi izleyin</p>
                 </div>
                 
-                <div class="ai-analysis-result" id="aiAnalysisResult">
-                    <div class="loading-spinner" id="loadingSpinner" style="display: none;">
-                        <div class="spinner"></div>
-                        <p>AI analiz yapıyor...</p>
-                    </div>
-                    <div class="ai-response" id="aiResponse"></div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="analyze-btn" id="startAnalysisBtn">Analiz Yap</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- METRİK AÇIKLAMALARI MODAL -->
-    <div class="modal-overlay" id="metricsModal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>SaaS Metrikleri Rehberi</h2>
-                <button class="modal-close" id="closeModal">&times;</button>
-            </div>
-            
-            <div class="modal-body">
-                <div class="info-grid">
-                    <div class="info-card">
-                        <h3>MRR (Monthly Recurring Revenue)</h3>
-                        <p><strong>Aylık Tekrarlayan Gelir:</strong> Her ay düzenli olarak gelen abonelik gelirlerinizin toplamıdır. Tek seferlik ödemeler dahil değildir.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> Sürekli artış gösteren MRR sağlıklı bir büyümeyi gösterir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>ARR (Annual Recurring Revenue)</h3>
-                        <p><strong>Yıllık Tekrarlayan Gelir:</strong> MRR'ın 12 ile çarpılmasıyla bulunan yıllık düzenli gelir tahminidir. Uzun vadeli büyüme için önemli bir göstergedir.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> ARR'ın yıl bazında %100+ büyümesi erken aşama SaaS'lar için idealdir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>ARPU (Average Revenue Per User)</h3>
-                        <p><strong>Müşteri Başına Ortalama Gelir:</strong> Toplam MRR'ın toplam müşteri sayısına bölünmesiyle bulunur. Her müşterinin size ne kadar gelir getirdiğini gösterir.</p>
-                        <p class="metric-tip"><strong>İyileştirme:</strong> Üst paketlere geçişi (upselling) artırarak ARPU'yu yükseltebilirsiniz.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>Churn Rate (Kayıp Oranı)</h3>
-                        <p><strong>Müşteri Kayıp Oranı:</strong> Belirli bir dönemde ayrılan müşteri sayısının toplam müşteri sayısına oranıdır (yüzde olarak).</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> Aylık %5'in altı iyi, %7'nin üzeri endişe vericidir. B2B SaaS'larda %3-5 arası ideal kabul edilir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>Retention Rate (Elde Tutma Oranı)</h3>
-                        <p><strong>Müşteri Elde Tutma Oranı:</strong> Churn Rate'in tersidir (100% - Churn Rate). Müşterilerinizin yüzde kaçını elinizde tutabildiğinizi gösterir.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> %90'ın üzeri iyi, %95'in üzeri mükemmel kabul edilir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>CAC (Customer Acquisition Cost)</h3>
-                        <p><strong>Müşteri Edinme Maliyeti:</strong> Bir müşteri kazanmak için harcadığınız ortalama tutardır. (Pazarlama + Satış Giderleri) / Yeni Müşteri Sayısı ile hesaplanır.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> CAC, LTV'nin 1/3'ünden az olmalıdır. Daha düşük CAC, daha verimli müşteri edinimi demektir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>LTV (Lifetime Value)</h3>
-                        <p><strong>Müşteri Yaşam Boyu Değeri:</strong> Bir müşterinin size toplam ne kadar gelir getireceğinin tahminidir. ARPU × Ortalama Müşteri Ömrü ile hesaplanır.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> LTV'nin CAC'tan en az 3 kat fazla olması beklenir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>LTV/CAC Oranı</h3>
-                        <p><strong>Yatırım Getirisi Oranı:</strong> Müşteri kazanmak için harcadığınız her birim paranın size kaç birim getiri sağladığını gösterir.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> 3x ve üzeri sağlıklı, 1x'in altı sürdürülemez. 5x+ mükemmeldir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>Payback Period (Geri Ödeme Süresi)</h3>
-                        <p><strong>CAC Geri Ödeme Süresi:</strong> Müşteri kazanmak için harcadığınız parayı o müşteriden ne kadar sürede geri kazandığınızı gösterir (ay cinsinden).</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> 12 ay ve altı iyi, 6 ay ve altı mükemmel kabul edilir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>Kâr Marjı (Profit Margin)</h3>
-                        <p><strong>Net Kâr Oranı:</strong> Toplam gelirin ne kadarının kâr olarak kaldığını gösterir. (Net Kâr / Toplam Gelir) × 100 ile hesaplanır.</p>
-                        <p class="metric-tip"><strong>İyi değer:</strong> SaaS şirketlerinde %20+ sağlıklı, %40+ mükemmel kabul edilir.</p>
-                    </div>
-
-                    <div class="info-card">
-                        <h3>Başa Baş Noktası (Break-even Point)</h3>
-                        <p><strong>Başabaş Süresi:</strong> Aylık kârınız negatifse, mevcut büyüme hızınızla kaç ay içinde kâra geçeceğinizi gösterir.</p>
-                        <p class="metric-tip"><strong>Strateji:</strong> Erken aşama startuplar genellikle büyümeye odaklanır ve break-even'i erteler.</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Gider Detay Modal -->
-    <div class="modal-overlay" id="expenseDetailModal">
-        <div class="modal-content expense-modal">
-            <div class="modal-header">
-                <h2 id="expenseModalTitle">Gider Detayları</h2>
-                <button class="modal-close" id="closeExpenseModal">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div class="expense-detail-list" id="expenseDetailList">
-                    <!-- Dinamik olarak eklenecek -->
-                </div>
-                <button type="button" class="add-item-btn" onclick="addExpenseItem()">+ Yeni Kalem Ekle</button>
-                <div class="expense-total">
-                    <strong>Toplam:</strong>
-                    <span id="expenseDetailTotal">₺0.00</span>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="save-expense-btn" onclick="saveExpenseDetail()">Kaydet</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- GEÇMİŞ PERFORMANS & HEDEFLER -->
-    <div class="analytics-dashboard">
-        <!-- Geçmiş Performans Özeti -->
-        <div class="dashboard-section">
-            <h2>📊 Geçmiş Performans Özeti</h2>
-            <div class="performance-cards">
-                <div class="perf-card">
-                    <h3>Toplam Gelir</h3>
-                    <div class="perf-value" id="totalRevenue">₺0</div>
-                    <div class="perf-subvalue" id="totalRevenueUSD">$0</div>
-                    <div class="perf-period" id="revenuePeriod"></div>
-                </div>
-                <div class="perf-card">
-                    <h3>Toplam Gider</h3>
-                    <div class="perf-value" id="totalExpense">₺0</div>
-                    <div class="perf-subvalue" id="totalExpenseUSD">$0</div>
-                    <div class="perf-period" id="expensePeriod"></div>
-                </div>
-                <div class="perf-card">
-                    <h3>Toplam Kar</h3>
-                    <div class="perf-value" id="totalProfit">₺0</div>
-                    <div class="perf-subvalue" id="totalProfitUSD">$0</div>
-                    <div class="perf-period" id="profitPeriod"></div>
-                </div>
-                <div class="perf-card">
-                    <h3>Ortalama MRR</h3>
-                    <div class="perf-value" id="avgMRR">₺0</div>
-                    <div class="perf-subvalue" id="avgMRRUSD">$0</div>
-                    <div class="perf-growth" id="mrrGrowth"></div>
-                </div>
-                <div class="perf-card">
-                    <h3>Ortalama Müşteri</h3>
-                    <div class="perf-value" id="avgCustomers">0</div>
-                    <div class="perf-growth" id="customerGrowth"></div>
-                </div>
-                <div class="perf-card">
-                    <h3>Büyüme Oranı (MoM)</h3>
-                    <div class="perf-value" id="avgGrowthRate">0%</div>
-                    <div class="perf-subvalue">Aylık ortalama</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Hedef Belirleme -->
-        <div class="dashboard-section goals-section">
-            <h2>🎯 Hedefler</h2>
-            <div class="goals-controls">
-                <div class="goal-input-group">
-                    <label for="goalMRR">MRR Hedefi (₺):</label>
-                    <input type="number" id="goalMRR" min="0" placeholder="Örn: 50000">
-                </div>
-                <div class="goal-input-group">
-                    <label for="goalCustomers">Müşteri Sayısı Hedefi:</label>
-                    <input type="number" id="goalCustomers" min="0" placeholder="Örn: 100">
-                </div>
-                <div class="goal-input-group">
-                    <label for="goalProfit">Aylık Kar Hedefi (₺):</label>
-                    <input type="number" id="goalProfit" min="0" placeholder="Örn: 30000">
-                </div>
-                <div class="goal-input-group">
-                    <label for="goalDate">Hedef Tarihi:</label>
-                    <input type="month" id="goalDate">
-                </div>
-                <button onclick="saveGoals()" class="save-goals-btn">Hedefleri Kaydet</button>
-            </div>
-
-            <!-- Hedef İzleme -->
-            <div class="goal-tracking" id="goalTracking">
-                <h3>📈 Hedef İzleme</h3>
-                <div class="goal-progress-container">
-                    <div class="goal-progress-item">
-                        <div class="goal-info">
-                            <span class="goal-name">MRR Hedefi</span>
-                            <span class="goal-values"><span id="currentMRRDisplay">₺0</span> / <span id="targetMRRDisplay">₺0</span></span>
+                <div class="panel-content">
+                    <div class="goals-form">
+                        <h3>Hedef Belirleme</h3>
+                        <div class="goal-inputs">
+                            <div class="input-group">
+                                <label for="goalRevenue">Hedef MRR (₺):</label>
+                                <input type="number" id="goalRevenue" min="0" placeholder="Örn: 100000">
+                            </div>
+                            <div class="input-group">
+                                <label for="goalCustomers">Hedef Müşteri Sayısı:</label>
+                                <input type="number" id="goalCustomers" min="0" placeholder="Örn: 500">
+                            </div>
+                            <div class="input-group">
+                                <label for="goalARR">Hedef ARR (₺):</label>
+                                <input type="number" id="goalARR" min="0" placeholder="Örn: 1200000">
+                            </div>
+                            <div class="input-group">
+                                <label for="goalDate">Hedef Tarih:</label>
+                                <input type="month" id="goalDate">
+                            </div>
                         </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="mrrProgress"></div>
-                        </div>
-                        <div class="goal-status">
-                            <span id="mrrPercentage">0%</span>
-                            <span id="mrrProjection"></span>
-                        </div>
+                        <button onclick="saveGoals()" class="btn-primary">Hedefleri Kaydet</button>
                     </div>
 
-                    <div class="goal-progress-item">
-                        <div class="goal-info">
-                            <span class="goal-name">Müşteri Hedefi</span>
-                            <span class="goal-values"><span id="currentCustomersDisplay">0</span> / <span id="targetCustomersDisplay">0</span></span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="customersProgress"></div>
-                        </div>
-                        <div class="goal-status">
-                            <span id="customersPercentage">0%</span>
-                            <span id="customersProjection"></span>
-                        </div>
+                    <div class="goals-tracking" id="goalsTracking">
+                        <!-- Hedef izleme göstergeleri -->
                     </div>
 
-                    <div class="goal-progress-item">
-                        <div class="goal-info">
-                            <span class="goal-name">Kar Hedefi</span>
-                            <span class="goal-values"><span id="currentProfitDisplay">₺0</span> / <span id="targetProfitDisplay">₺0</span></span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="profitProgress"></div>
-                        </div>
-                        <div class="goal-status">
-                            <span id="profitPercentage">0%</span>
-                            <span id="profitProjection"></span>
-                        </div>
+                    <div class="form-actions">
+                        <button onclick="goToPanel(2)" class="btn-back">← Geri</button>
+                        <button onclick="goToPanel(4)" class="btn-next">AI Analize Geç →</button>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Trend Grafikleri -->
-        <div class="dashboard-section">
-            <h2>📈 Trend Analizi</h2>
-            <div class="trend-charts">
-                <div class="chart-container-half">
-                    <h3>Aylık Gelir Trendi</h3>
-                    <canvas id="revenueTrendChart"></canvas>
+            <!-- PANEL 4: AI ANALİZ -->
+            <div class="workflow-panel" id="panel4">
+                <div class="panel-header">
+                    <h2>AI-POWERED FINANCIAL ANALYSIS</h2>
+                    <p>Verileriniz üzerine AI destekli yorumlar</p>
                 </div>
-                <div class="chart-container-half">
-                    <h3>Müşteri Sayısı Trendi</h3>
-                    <canvas id="customerTrendChart"></canvas>
-                </div>
-            </div>
-            <div class="chart-container-full">
-                <h3>Gelir vs Gider vs Kar Trendi</h3>
-                <canvas id="profitTrendChart"></canvas>
-            </div>
-        </div>
-    </div>
+                
+                <div class="panel-content">
+                    <div class="ai-config">
+                        <h3>AI Servis Ayarları</h3>
+                        <div class="input-group">
+                            <label for="aiProvider">AI Servisi:</label>
+                            <select id="aiProvider" onchange="toggleApiFields()">
+                                <option value="gemini">Google Gemini (Ücretsiz)</option>
+                                <option value="qwen">Alibaba Qwen</option>
+                            </select>
+                        </div>
+                        
+                        <div id="geminiFields">
+                            <div class="input-group">
+                                <label for="geminiApiKey">Google Gemini API Key:</label>
+                                <input type="password" id="geminiApiKey" placeholder="AIza...">
+                            </div>
+                            <p class="api-note">
+                                <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a>'dan ücretsiz API key alın
+                            </p>
+                        </div>
+                        
+                        <div id="qwenFields" style="display: none;">
+                            <div class="input-group">
+                                <label for="qwenApiKey">Qwen API Key:</label>
+                                <input type="password" id="qwenApiKey" placeholder="sk-...">
+                            </div>
+                        </div>
 
-    <!-- Kayıtlı Aylar Modal -->
-    <div class="modal-overlay" id="recordsModal">
-        <div class="modal-content records-modal">
-            <div class="modal-header">
-                <h2>📋 Kayıtlı Aylar</h2>
-                <button class="modal-close" onclick="closeRecordsModal()">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div class="records-table-container">
-                    <table class="records-table" id="recordsTable">
-                        <thead>
-                            <tr>
-                                <th>Ay</th>
-                                <th>MRR</th>
-                                <th>Müşteri</th>
-                                <th>Gider</th>
-                                <th>Kar</th>
-                                <th>İşlemler</th>
-                            </tr>
-                        </thead>
-                        <tbody id="recordsTableBody">
-                            <!-- Dinamik olarak eklenecek -->
-                        </tbody>
-                    </table>
+                        <button onclick="performAIAnalysis()" class="btn-ai">🚀 AI Analizi Başlat</button>
+                    </div>
+
+                    <div class="ai-result" id="aiResult">
+                        <div class="loading-spinner" id="aiLoading" style="display: none;">
+                            <div class="spinner"></div>
+                            <p>AI analiz yapıyor...</p>
+                        </div>
+                        <div id="aiResponse"></div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button onclick="goToPanel(3)" class="btn-back">← Geri</button>
+                        <button onclick="goToPanel(5)" class="btn-next">Yatırımcı Özetine Geç →</button>
+                    </div>
                 </div>
             </div>
-        </div>
-    </div>
 
-    <script src="script.js"></script>
+            <!-- PANEL 5: YATIRIMCI ÖZETİ -->
+            <div class="workflow-panel" id="panel5">
+                <div class="panel-header">
+                    <h2>INVESTOR DECK</h2>
+                    <p>Yatırım için kapsamlı finansal özet</p>
+                </div>
+                
+                <div class="panel-content investor-summary">
+                    <div id="investorSummary">
+                        <!-- Yatırımcı özeti buraya gelecek -->
+                    </div>
+
+                    <div class="form-actions">
+                        <button onclick="goToPanel(4)" class="btn-back">← Geri</button>
+                        <button onclick="exportInvestorDeck()" class="btn-export">📄 PDF Olarak İndir</button>
+                    </div>
+                </div>
+            </div>
+
         </div>
     </div>
 
